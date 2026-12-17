@@ -1252,6 +1252,71 @@ TEST_CASE("empty quoted attribute values are valid selectors") {
   }
 }
 
+TEST_CASE("CSS selector escapes are decoded in runtime and NTTP selectors") {
+  auto const html = R"HTML(
+    <div id="a:b" class="sm:flex" title='a"b' data-x="a\b"></div>
+  )HTML";
+  auto fixture = html_document_fixture{html};
+  auto* root = fixture.document_node();
+  auto* expected = fixture.by_id("a:b");
+  REQUIRE(expected != nullptr);
+
+  SECTION("runtime escaped colon in id and class") {
+    auto id_result = lexborpp::query_selector(root, R"(#a\:b)");
+    REQUIRE(id_result.has_value());
+    REQUIRE(id_result.value() == expected);
+
+    auto class_result = lexborpp::query_selector(root, R"(.sm\:flex)");
+    REQUIRE(class_result.has_value());
+    REQUIRE(class_result.value() == expected);
+  }
+
+  SECTION("runtime escaped quote and backslash in quoted attribute values") {
+    auto quote_result = lexborpp::query_selector(root, R"([title="a\"b"])");
+    REQUIRE(quote_result.has_value());
+    REQUIRE(quote_result.value() == expected);
+
+    auto backslash_result = lexborpp::query_selector(root, R"([data-x="a\\b"])");
+    REQUIRE(backslash_result.has_value());
+    REQUIRE(backslash_result.value() == expected);
+  }
+
+  SECTION("runtime hexadecimal escape") {
+    auto result = lexborpp::query_selector(root, R"(#a\3A b)");
+    REQUIRE(result.has_value());
+    REQUIRE(result.value() == expected);
+  }
+
+  SECTION("runtime unquoted escaped attribute value") {
+    auto result = lexborpp::query_selector(root, R"([data-x=a\\b])");
+    REQUIRE(result.has_value());
+    REQUIRE(result.value() == expected);
+  }
+
+  SECTION("runtime dangling escape is rejected") {
+    auto result = lexborpp::query_selector(root, "#a\\");
+    REQUIRE_FALSE(result.has_value());
+  }
+
+  SECTION("NTTP escaped colon in id and class") {
+    REQUIRE(lexborpp::query_selector<R"(#a\:b)">(root) == expected);
+    REQUIRE(lexborpp::query_selector<R"(.sm\:flex)">(root) == expected);
+  }
+
+  SECTION("NTTP escaped quote and backslash in quoted attribute values") {
+    REQUIRE(lexborpp::query_selector<R"([title="a\"b"])">(root) == expected);
+    REQUIRE(lexborpp::query_selector<R"([data-x="a\\b"])">(root) == expected);
+  }
+
+  SECTION("NTTP hexadecimal escape") {
+    REQUIRE(lexborpp::query_selector<R"(#a\3A b)">(root) == expected);
+  }
+
+  SECTION("NTTP unquoted escaped attribute value") {
+    REQUIRE(lexborpp::query_selector<R"([data-x=a\\b])">(root) == expected);
+  }
+}
+
 TEST_CASE("document_id_index") {
   auto fixture = html_document_fixture{kHtml};
   auto* root = fixture.document_node();

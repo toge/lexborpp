@@ -18,8 +18,10 @@ namespace lexborpp {
 namespace detail {
 
 // Match one simple selector against a node (flat)
+template <std::size_t Max>
 [[nodiscard]] inline auto match_runtime_simple(
   lxb_dom_node_t const* node,
+  selector_spec<Max> const& spec,
   selector_simple_spec const& simple) noexcept -> bool {
   if (simple.kind == selector_simple_kind::universal) {
     return not is_non_element_node(node);
@@ -28,15 +30,15 @@ namespace detail {
   switch (simple.kind) {
   case selector_simple_kind::type:
     if (simple.tag_id != LXB_TAG__UNDEF) return lxb_dom_node_tag_id(const_cast<lxb_dom_node_t*>(node)) == simple.tag_id;
-    return iequals(node_qualified_name(node), simple.value);
+    return iequals(node_qualified_name(node), decoded_view(spec, simple.value));
   case selector_simple_kind::id:
-    return get_attr_value(node, "id") == simple.value;
+    return get_attr_value(node, "id") == decoded_view(spec, simple.value);
   case selector_simple_kind::class_name:
-    return has_class(node, simple.value);
+    return has_class(node, decoded_view(spec, simple.value));
   case selector_simple_kind::attribute: {
-    auto const v = get_attr_value(node, simple.name);
+    auto const v = get_attr_value(node, decoded_view(spec, simple.name));
     if (!v.has_value()) return false;
-    return match_attribute(*v, simple.value, simple.attribute_match);
+    return match_attribute(*v, decoded_view(spec, simple.value), simple.attribute_match);
   }
   default: return false;
   }
@@ -52,7 +54,7 @@ template <std::size_t Max>
   auto const& c = spec.compounds[compound_idx];
   if (c.simple_count == 0) return false;
   for (auto i = std::size_t{0}; i < c.simple_count; ++i) {
-    if (!match_runtime_simple(node, spec.simples[c.simple_start + i])) return false;
+    if (!match_runtime_simple(node, spec, spec.simples[c.simple_start + i])) return false;
   }
   return true;
 }
@@ -185,7 +187,7 @@ template <std::size_t Max>
     for (auto si = std::size_t{0}; si < c.simple_count; ++si) {
       auto const& s = spec.simples[c.simple_start + si];
       if (s.kind == selector_simple_kind::id) {
-        return {s.value, ci, 0, true, ci == g.compound_count - 1};
+        return {decoded_view(spec, s.value), ci, 0, true, ci == g.compound_count - 1};
       }
     }
   }
