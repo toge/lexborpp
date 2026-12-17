@@ -427,11 +427,8 @@ auto inline get_first_element_by_class(lxb_dom_node_t const* node, std::string_v
  * get_all_children_text → 直下のテキストノードのみ（孫以下除外）
  * get_deep_text         → 全子孫テキストノード（本関数）
  *
- * 同じノードに対して繰り返し呼び出しても安全です (内部で取得したバッファは
- * 呼び出し毎に解放されます)。
- *
- * sep が空文字列の場合は Lexbor ネイティブ API (lxb_dom_node_text_content) を使用し、
- * それ以外の場合は node_walker を用いてテキストを結合する。
+ * 文書ノードを含む非テキストノードは、node_walker で子孫のテキストノードだけを
+ * 走査して結合する。コメントノード自身の本文は含めない。
  *
  * 注意: sep を指定した場合、セパレータは「各テキストノードの間」に挿入されるため、
  * 隣接するテキストノードの境界で sep が現れます。例: `<p>Hello <b>World</b></p>` に
@@ -447,19 +444,6 @@ auto inline get_first_element_by_class(lxb_dom_node_t const* node, std::string_v
     return std::string{to_string(const_cast<lxb_dom_node_t*>(node))};
   }
 
-  if (sep.empty()) {
-    // 案 A — Lexbor ネイティブ API を使う（推奨）
-    auto len = size_t{};
-    auto* const text = lxb_dom_node_text_content(const_cast<lxb_dom_node_t*>(node), &len);
-    if (text == nullptr) {
-      return "";
-    }
-    auto result = std::string{reinterpret_cast<const char*>(text), len};
-    lxb_dom_document_destroy_text(node->owner_document, text);
-    return result;
-  }
-
-  // 案 B — node_walker を使う
   auto result = std::string{};
   auto first = true;
   for (auto* n : node_walker{const_cast<lxb_dom_node_t*>(node)}) {
