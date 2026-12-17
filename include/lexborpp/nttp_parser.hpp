@@ -4,7 +4,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <ranges>
 #include <string_view>
 #include <utility>
@@ -156,17 +155,6 @@ constexpr auto skip_spaces(std::string_view input, std::size_t& pos) noexcept ->
 }
 
 /**
- * @brief selector 名称として読める範囲を切り出します。
- */
-constexpr auto parse_name(std::string_view input, std::size_t& pos) noexcept -> std::string_view {
-  auto const begin = pos;
-  while (pos < input.size() && !is_name_terminator(input[pos])) {
-    ++pos;
-  }
-  return input.substr(begin, pos - begin);
-}
-
-/**
  * @brief selector 内でデコード済み文字列の位置を保持します。
  */
 struct selector_string_ref {
@@ -230,6 +218,36 @@ template <std::size_t Max>
   selector_spec<Max> const& spec,
   selector_string_ref const ref) noexcept -> std::string_view {
   return {spec.decoded.data() + ref.offset, ref.length};
+}
+
+/**
+ * @brief 右端 compound の一意な id を高速検索するための情報です。
+ */
+struct selector_id_prefilter {
+  std::string_view value{};
+  std::size_t compound_idx{}; // index within group (0-based)
+  std::size_t group_idx{};
+  bool found{false};
+  bool is_last{false};
+};
+
+template <std::size_t Max>
+[[nodiscard]] constexpr auto get_id_prefilter(
+  selector_spec<Max> const& spec) noexcept -> selector_id_prefilter {
+  if (spec.group_count != 1) return {};
+  auto const& g = spec.groups[0];
+  for (auto ci = g.compound_count; ci-- > 0; ) {
+    auto const cidx = g.compound_start + ci;
+    auto const& c = spec.compounds[cidx];
+    for (auto si = std::size_t{0}; si < c.simple_count; ++si) {
+      auto const& s = spec.simples[c.simple_start + si];
+      if (s.kind == selector_simple_kind::id) {
+        return {decoded_view(spec, s.value), ci, 0, true,
+                ci == g.compound_count - 1};
+      }
+    }
+  }
+  return {};
 }
 
 constexpr auto is_css_newline(char const c) noexcept -> bool {
@@ -544,6 +562,267 @@ constexpr auto parse_quoted_value_decoded(
          (!is_name_terminator(c) && c != '>');
 }
 
+// --- Simple selector matching helpers (shared by NTTP and runtime) ---
+[[nodiscard]] inline auto match_tag_id_selector(
+  lxb_dom_node_t const* node, lxb_tag_id_t const tag_id) noexcept -> bool {
+  return lxb_dom_node_tag_id(const_cast<lxb_dom_node_t*>(node)) == tag_id;
+}
+
+[[nodiscard]] inline auto match_type_name_selector(
+  lxb_dom_node_t const* node, std::string_view const name) noexcept -> bool {
+  return iequals(node_qualified_name(node), name);
+}
+
+[[nodiscard]] inline auto match_id_selector(
+  lxb_dom_node_t const* node, std::string_view const id) noexcept -> bool {
+  return get_attr_value(node, "id") == id;
+}
+
+[[nodiscard]] inline auto match_class_selector(
+  lxb_dom_node_t const* node, std::string_view const class_name) noexcept -> bool {
+  return has_class(node, class_name);
+}
+
+[[nodiscard]] inline auto match_attribute_selector(
+  lxb_dom_node_t const* node,
+  std::string_view const name,
+  std::string_view const value,
+  selector_attribute_match const match) noexcept -> bool {
+  auto const attr_value = get_attr_value(node, name);
+  if (not attr_value.has_value()) {
+    return false;
+  }
+  return match_attribute(*attr_value, value, match);
+}
+
+template <std::size_t Max>
+[[nodiscard]] inline auto match_simple_selector(
+  lxb_dom_node_t const* node,
+  selector_spec<Max> const& spec,
+  selector_simple_spec const& simple) noexcept -> bool {
+  if (simple.kind == selector_simple_kind::universal) {
+    return not is_non_element_node(node);
+  }
+  if (node == nullptr || is_non_element_node(node)) return false;
+  switch (simple.kind) {
+  case selector_simple_kind::type:
+    if (simple.tag_id != LXB_TAG__UNDEF) {
+      return match_tag_id_selector(node, simple.tag_id);
+    }
+    return match_type_name_selector(node, decoded_view(spec, simple.value));
+  case selector_simple_kind::id:
+    return match_id_selector(node, decoded_view(spec, simple.value));
+  case selector_simple_kind::class_name:
+    return match_class_selector(node, decoded_view(spec, simple.value));
+  case selector_simple_kind::attribute:
+    return match_attribute_selector(
+      node,
+      decoded_view(spec, simple.name),
+      decoded_view(spec, simple.value),
+      simple.attribute_match);
+  case selector_simple_kind::universal:
+    return true;
+  }
+  return false;
+}
+
+/**
+ * @brief selector パーサーの成功可否と解析結果を保持します。
+ */
+template <std::size_t Max>
+struct selector_parse_result {
+  selector_spec<Max> spec{};
+  bool ok{false};
+};
+
+/**
+ * @brief compound selector 1 個分の simple selector を解析します。
+ *
+ * NTTP / runtime 共通のパース処理です。失敗時は false を返し、例外は投げません。
+ */
+template <std::size_t Max>
+constexpr auto parse_simple_selector_impl(
+  std::string_view input,
+  std::size_t& pos,
+  selector_spec<Max>& result) noexcept -> bool {
+  auto append = [&](auto&& simple) -> bool {
+    if (result.simple_count >= result.simples.size()) return false;
+    result.simples[result.simple_count++] = std::forward<decltype(simple)>(simple);
+    return true;
+  };
+
+  if (pos >= input.size()) return false;
+
+  if (input[pos] == '*') {
+    ++pos;
+    return append(selector_simple_spec{.kind = selector_simple_kind::universal});
+  }
+
+  if (input[pos] == '#') {
+    ++pos;
+    auto value = selector_string_ref{};
+    if (!parse_name_decoded(input, pos, result, value) || value.length == 0) return false;
+    return append(selector_simple_spec{.kind = selector_simple_kind::id, .value = value});
+  }
+
+  if (input[pos] == '.') {
+    ++pos;
+    auto value = selector_string_ref{};
+    if (!parse_name_decoded(input, pos, result, value) || value.length == 0) return false;
+    return append(selector_simple_spec{.kind = selector_simple_kind::class_name, .value = value});
+  }
+
+  if (input[pos] == '[') {
+    ++pos;
+    skip_spaces(input, pos);
+    auto name = selector_string_ref{};
+    if (!parse_name_decoded(input, pos, result, name) || name.length == 0) return false;
+    skip_spaces(input, pos);
+
+    auto match = selector_attribute_match::exists;
+    auto value = selector_string_ref{};
+    if (pos < input.size() && input[pos] != ']') {
+      if (input[pos] == '=') { match = selector_attribute_match::equals; ++pos; }
+      else if (pos + 1 < input.size() && input[pos + 1] == '=' && input[pos] == '~') { match = selector_attribute_match::includes; pos += 2; }
+      else if (pos + 1 < input.size() && input[pos + 1] == '=' && input[pos] == '|') { match = selector_attribute_match::dash; pos += 2; }
+      else if (pos + 1 < input.size() && input[pos + 1] == '=' && input[pos] == '^') { match = selector_attribute_match::prefix; pos += 2; }
+      else if (pos + 1 < input.size() && input[pos + 1] == '=' && input[pos] == '$') { match = selector_attribute_match::suffix; pos += 2; }
+      else if (pos + 1 < input.size() && input[pos + 1] == '=' && input[pos] == '*') { match = selector_attribute_match::substring; pos += 2; }
+      else return false;
+
+      skip_spaces(input, pos);
+      if (pos >= input.size()) return false;
+
+      auto was_quoted = false;
+      if (input[pos] == '"' || input[pos] == '\'') {
+        was_quoted = true;
+        if (!parse_quoted_value_decoded(input, pos, result, value)) return false;
+      } else if (!parse_name_decoded(input, pos, result, value)) {
+        return false;
+      }
+
+      // 空値は引用符付きの場合のみ有効 (`[attr=""]`)。`[attr=]` は不正。
+      if (value.length == 0 && not was_quoted) return false;
+      skip_spaces(input, pos);
+    }
+
+    if (pos >= input.size() || input[pos] != ']') return false;
+    ++pos;
+    return append(selector_simple_spec{
+      .kind = selector_simple_kind::attribute,
+      .name = name,
+      .value = value,
+      .attribute_match = match});
+  }
+
+  if (input[pos] == ':') return false;
+
+  auto value = selector_string_ref{};
+  if (!parse_name_decoded(input, pos, result, value) || value.length == 0) return false;
+  auto const decoded = decoded_view(result, value);
+  return append(selector_simple_spec{
+    .kind = selector_simple_kind::type,
+    .value = value,
+    .tag_id = lookup_tag_id(decoded)});
+}
+
+/**
+ * @brief compound selector 内の simple selector 列を解析します。
+ */
+template <std::size_t Max>
+constexpr auto parse_compound_elements_impl(
+  std::string_view input,
+  std::size_t& pos,
+  selector_spec<Max>& result) noexcept -> bool {
+  if (pos >= input.size()) return false;
+  if (!parse_simple_selector_impl<Max>(input, pos, result)) return false;
+  while (pos < input.size()) {
+    if (is_space(input[pos]) || input[pos] == ',' || input[pos] == '>' ||
+        input[pos] == '+' || input[pos] == '~') {
+      break;
+    }
+    if (!is_simple_selector_start(input[pos])) return false;
+    auto const simple_before = result.simple_count;
+    if (!parse_simple_selector_impl<Max>(input, pos, result)) return false;
+    auto const kind = result.simples[simple_before].kind;
+    if (kind == selector_simple_kind::type || kind == selector_simple_kind::universal) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * @brief CSS selector を NTTP / runtime 共通のフラットな spec へ解析します。
+ */
+template <std::size_t Max>
+constexpr auto parse_selector_spec_impl(
+  std::string_view input) noexcept -> selector_parse_result<Max> {
+  auto parsed = selector_parse_result<Max>{};
+  auto& result = parsed.spec;
+  auto pos = std::size_t{0};
+  skip_spaces(input, pos);
+  if (pos >= input.size()) return parsed;
+
+  while (pos < input.size()) {
+    if (result.group_count >= result.groups.size()) return parsed;
+    auto& group = result.groups[result.group_count];
+    group.compound_start = result.compound_count;
+    group.compound_count = 0;
+    auto relation = selector_combinator::descendant;
+
+    while (true) {
+      if (result.compound_count >= result.compounds.size()) return parsed;
+      auto& compound = result.compounds[result.compound_count];
+      auto const simple_start = result.simple_count;
+      compound.simple_start = simple_start;
+      compound.relation = relation;
+      if (!parse_compound_elements_impl<Max>(input, pos, result)) return parsed;
+      compound.simple_count = result.simple_count - simple_start;
+      ++result.compound_count;
+      ++group.compound_count;
+
+      skip_spaces(input, pos);
+      if (pos >= input.size()) break;
+      if (input[pos] == ',') {
+        ++pos;
+        skip_spaces(input, pos);
+        if (pos >= input.size()) return parsed;
+        break;
+      }
+      if (input[pos] == '>') {
+        relation = selector_combinator::child;
+        ++pos;
+        skip_spaces(input, pos);
+        continue;
+      }
+      if (input[pos] == '+') {
+        relation = selector_combinator::adjacent_sibling;
+        ++pos;
+        skip_spaces(input, pos);
+        continue;
+      }
+      if (input[pos] == '~') {
+        relation = selector_combinator::following_sibling;
+        ++pos;
+        skip_spaces(input, pos);
+        continue;
+      }
+      if (is_simple_selector_start(input[pos])) {
+        relation = selector_combinator::descendant;
+        continue;
+      }
+      return parsed;
+    }
+
+    if (group.compound_count == 0) return parsed;
+    ++result.group_count;
+  }
+
+  parsed.ok = true;
+  return parsed;
+}
+
 /**
  * @brief CSS セレクタ文字列をコンパイル時に解析します。
  *
@@ -552,261 +831,15 @@ constexpr auto parse_quoted_value_decoded(
  *
  * @note 無効なセレクタは compile error になります。エラーメッセージは
  *       throw の内容を直接表示せず "not a constant expression" になります。
- *       各 throw 文に書かれた文字列（"NTTP CSS selector must not be empty" など）を
- *       参考にデバッグしてください。
  */
 template <detail::fixed_string Selector>
 constexpr auto parse_selector_spec() {
   auto constexpr max = Selector.view().empty() ? std::size_t{1} : Selector.view().size();
-  auto result = selector_spec<max>{};
-  auto const input = Selector.view();
-  auto pos = std::size_t{0};
-
-  skip_spaces(input, pos);
-  if (pos >= input.size()) {
-    LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector must not be empty"});
+  auto parsed = parse_selector_spec_impl<max>(Selector.view());
+  if (!parsed.ok) {
+    LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector is invalid"});
   }
-
-  while (pos < input.size()) {
-    if (result.group_count >= max) {
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector is too complex"});
-    }
-
-    auto& group = result.groups[result.group_count];
-    group.compound_start = result.compound_count;
-    group.compound_count = 0;
-
-    auto relation = selector_combinator::descendant;
-    while (true) {
-      if (result.compound_count >= max) {
-        LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector is too complex"});
-      }
-
-      auto& compound = result.compounds[result.compound_count];
-      auto const simple_start = result.simple_count;
-      compound.simple_start = simple_start;
-      compound.relation = relation;
-
-      parse_compound_elements<max>(input, pos, result);
-
-      compound.simple_count = result.simple_count - simple_start;
-      result.compound_count++;
-      group.compound_count++;
-
-      skip_spaces(input, pos);
-      if (pos >= input.size()) {
-        break;
-      }
-
-      if (input[pos] == ',') {
-        ++pos;
-        skip_spaces(input, pos);
-        if (pos >= input.size()) {
-          LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector must not end with a comma"});
-        }
-        break;
-      }
-
-      if (input[pos] == '>') {
-        relation = selector_combinator::child;
-        ++pos;
-        skip_spaces(input, pos);
-        continue;
-      }
-
-      if (input[pos] == '+') {
-        relation = selector_combinator::adjacent_sibling;
-        ++pos;
-        skip_spaces(input, pos);
-        continue;
-      }
-
-      if (input[pos] == '~') {
-        relation = selector_combinator::following_sibling;
-        ++pos;
-        skip_spaces(input, pos);
-        continue;
-      }
-
-      if (is_simple_selector_start(input[pos])) {
-        relation = selector_combinator::descendant;
-        continue;
-      }
-
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector token is invalid"});
-    }
-
-    if (group.compound_count == 0) {
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector group must not be empty"});
-    }
-
-    result.group_count++;
-  }
-
-  return result;
-}
-
-/**
- * @brief compound selector 1 個分を解析して埋めます。
- */
-template <std::size_t Max>
-constexpr auto parse_simple_selector(
-  std::string_view input,
-  std::size_t& pos,
-  selector_spec<Max>& result) -> void {
-  auto append = [&](auto&& simple) {
-    if (result.simple_count >= result.simples.size()) {
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector is too complex"});
-    }
-    result.simples[result.simple_count++] = std::forward<decltype(simple)>(simple);
-  };
-
-  if (pos >= input.size()) {
-    LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector ended unexpectedly"});
-  }
-
-  if (input[pos] == '*') {
-    append(selector_simple_spec{.kind = selector_simple_kind::universal});
-    ++pos;
-    return;
-  }
-
-  if (input[pos] == '#') {
-    ++pos;
-    auto value = selector_string_ref{};
-    if (!parse_name_decoded(input, pos, result, value)) {
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector id escape is invalid"});
-    }
-    if (value.length == 0) {
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector id must not be empty"});
-    }
-    append(selector_simple_spec{.kind = selector_simple_kind::id, .value = value});
-    return;
-  }
-
-  if (input[pos] == '.') {
-    ++pos;
-    auto value = selector_string_ref{};
-    if (!parse_name_decoded(input, pos, result, value)) {
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector class escape is invalid"});
-    }
-    if (value.length == 0) {
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector class must not be empty"});
-    }
-    append(selector_simple_spec{.kind = selector_simple_kind::class_name, .value = value});
-    return;
-  }
-
-  if (input[pos] == '[') {
-    ++pos;
-    skip_spaces(input, pos);
-    auto name = selector_string_ref{};
-    if (!parse_name_decoded(input, pos, result, name) || name.length == 0) {
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector attribute name must not be empty"});
-    }
-    skip_spaces(input, pos);
-
-    auto match = selector_attribute_match::exists;
-    auto value = selector_string_ref{};
-    if (pos < input.size() && input[pos] != ']') {
-      if (input[pos] == '=' ) {
-        match = selector_attribute_match::equals;
-        ++pos;
-      } else if (pos + 1 < input.size() && input[pos + 1] == '=' && input[pos] == '~') {
-        match = selector_attribute_match::includes;
-        pos += 2;
-      } else if (pos + 1 < input.size() && input[pos + 1] == '=' && input[pos] == '|') {
-        match = selector_attribute_match::dash;
-        pos += 2;
-      } else if (pos + 1 < input.size() && input[pos + 1] == '=' && input[pos] == '^') {
-        match = selector_attribute_match::prefix;
-        pos += 2;
-      } else if (pos + 1 < input.size() && input[pos + 1] == '=' && input[pos] == '$') {
-        match = selector_attribute_match::suffix;
-        pos += 2;
-      } else if (pos + 1 < input.size() && input[pos + 1] == '=' && input[pos] == '*') {
-        match = selector_attribute_match::substring;
-        pos += 2;
-      } else {
-        LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector attribute operator is unsupported"});
-      }
-
-      skip_spaces(input, pos);
-      if (pos >= input.size()) {
-        LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector attribute value is missing"});
-      }
-
-      auto was_quoted = false;
-      if (input[pos] == '"' || input[pos] == '\'') {
-        was_quoted = true;
-        if (!parse_quoted_value_decoded(input, pos, result, value)) {
-          LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector attribute value is missing a closing quote"});
-        }
-      } else if (!parse_name_decoded(input, pos, result, value)) {
-        LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector attribute value escape is invalid"});
-      }
-
-      // 空値は引用符付きの場合のみ有効 (`[attr=""]`)。`[attr=]` は不正。
-      if (value.length == 0 && not was_quoted) {
-        LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector attribute value must not be empty"});
-      }
-      skip_spaces(input, pos);
-    }
-
-    if (pos >= input.size() || input[pos] != ']') {
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector attribute selector must end with ']'"});
-    }
-    ++pos;
-    append(selector_simple_spec{.kind = selector_simple_kind::attribute, .name = name, .value = value, .attribute_match = match});
-    return;
-  }
-
-  if (input[pos] == ':') {
-    LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector pseudo-classes are not supported yet"});
-  }
-
-  auto value = selector_string_ref{};
-  if (!parse_name_decoded(input, pos, result, value) || value.length == 0) {
-    LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector token is invalid"});
-  }
-  auto const decoded = decoded_view(result, value);
-  append(selector_simple_spec{.kind = selector_simple_kind::type, .value = value, .tag_id = lookup_tag_id(decoded)});
-}
-
-/**
- * @brief compound selector 内の simple selector 列を解析します。
- *
- * 最初の !is_name_terminator または combinator/comma までを
- * 連続する simple selector として解析し、フラットな simples 配列に追加します。
- */
-template <std::size_t Max>
-constexpr auto parse_compound_elements(
-  std::string_view input,
-  std::size_t& pos,
-  selector_spec<Max>& result) -> void {
-  if (pos >= input.size()) {
-    LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector ended unexpectedly"});
-  }
-
-  parse_simple_selector<Max>(input, pos, result);
-
-  while (pos < input.size()) {
-    if (is_space(input[pos]) || input[pos] == ',' || input[pos] == '>' ||
-        input[pos] == '+' || input[pos] == '~') {
-      break;
-    }
-
-    if (not is_simple_selector_start(input[pos])) {
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector token is invalid"});
-    }
-
-    auto const simple_before = result.simple_count;
-    parse_simple_selector<Max>(input, pos, result);
-    auto const kind = result.simples[simple_before].kind;
-    if (kind == selector_simple_kind::type || kind == selector_simple_kind::universal) {
-      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector type selector must be first in compound"});
-    }
-  }
+  return parsed.spec;
 }
 }  // namespace detail
 }  // namespace lexborpp

@@ -157,6 +157,17 @@ auto find_attr(lxb_dom_node_t* node, std::string_view name) noexcept -> lxb_dom_
   return nullptr;
 }
 
+template <lexborpp::detail::fixed_string Selector>
+void require_runtime_matches_nttp(lxb_dom_node_t* root) {
+  auto runtime_first = lexborpp::query_selector(root, Selector.view());
+  REQUIRE(runtime_first.has_value());
+  REQUIRE(runtime_first.value() == lexborpp::query_selector<Selector>(root));
+
+  auto runtime_all = lexborpp::query_selector_all(root, Selector.view());
+  REQUIRE(runtime_all.has_value());
+  REQUIRE(runtime_all.value() == lexborpp::query_selector_all<Selector>(root));
+}
+
 }  // namespace
 
 TEST_CASE("parse_html and document_ptr handle lifecycle safely") {
@@ -1182,6 +1193,57 @@ TEST_CASE("CSS selector parser rejects malformed compounds and identifiers") {
     REQUIRE(lexborpp::query_selector<"*#target">(root) == target);
     REQUIRE(lexborpp::query_selector<"*.a#target">(root) == target);
   }
+}
+
+TEST_CASE("NTTP and runtime selectors produce identical results") {
+  auto const html = R"HTML(
+    <div id="root" class="alpha beta">
+      <section id="s">
+        <article id="a" class="card" data-role="main">
+          <span class="x:y">A</span>
+        </article>
+        <article id="b" class="card"><em>B</em></article>
+      </section>
+      <p id="p" title='a"b' data-x="a\b">text</p>
+    </div>
+  )HTML";
+  auto fixture = html_document_fixture{html};
+  auto* root = fixture.document_node();
+
+  require_runtime_matches_nttp<"div">(root);
+  require_runtime_matches_nttp<"#root">(root);
+  require_runtime_matches_nttp<".alpha">(root);
+  require_runtime_matches_nttp<"div#root.alpha.beta">(root);
+  require_runtime_matches_nttp<"*">(root);
+  require_runtime_matches_nttp<"section > article">(root);
+  require_runtime_matches_nttp<"section article.card">(root);
+  require_runtime_matches_nttp<"article + article">(root);
+  require_runtime_matches_nttp<"article ~ article">(root);
+  require_runtime_matches_nttp<"article.card, p">(root);
+  require_runtime_matches_nttp<"article[data-role=main] > span">(root);
+  require_runtime_matches_nttp<R"(span.x\:y)">(root);
+  require_runtime_matches_nttp<R"([title="a\"b"])">(root);
+  require_runtime_matches_nttp<R"([data-x="a\\b"])">(root);
+  require_runtime_matches_nttp<R"(#\72 oot)">(root);
+  require_runtime_matches_nttp<"[data-role]">(root);
+  require_runtime_matches_nttp<"[data-role~=main]">(root);
+  require_runtime_matches_nttp<"[data-role|=main]">(root);
+  require_runtime_matches_nttp<"[data-role^=ma]">(root);
+  require_runtime_matches_nttp<"[data-role$=ain]">(root);
+  require_runtime_matches_nttp<"[data-role*=ai]">(root);
+  require_runtime_matches_nttp<"#missing">(root);
+
+  auto index = lexborpp::document_id_index{root};
+  for (auto const* selector : {"#root", "article.card", "#missing"}) {
+    CAPTURE(selector);
+    auto runtime_indexed = lexborpp::query_selector(root, selector, index);
+    REQUIRE(runtime_indexed.has_value());
+    REQUIRE(runtime_indexed.value() ==
+            lexborpp::query_selector(root, selector));
+  }
+  REQUIRE(lexborpp::query_selector<"#root">(root, index) ==
+          lexborpp::query_selector<"#root">(root));
+  REQUIRE(lexborpp::query_selector<"#missing">(root, index) == nullptr);
 }
 
 TEST_CASE("indexed queries respect the search scope") {
