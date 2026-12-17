@@ -1119,6 +1119,40 @@ TEST_CASE("runtime CSS parser rejects invalid selectors gracefully") {
   }
 }
 
+TEST_CASE("CSS selector parser rejects malformed compounds and identifiers") {
+  auto fixture = html_document_fixture{
+    R"(<div id="target" class="a" data-x="y"></div>)"};
+  auto* root = fixture.document_node();
+  auto* target = fixture.by_id("target");
+  REQUIRE(target != nullptr);
+
+  SECTION("malformed compounds are rejected") {
+    for (auto const* selector : {
+           "div*", "*div", "[data-x=y]div", "div / span", "div/span",
+           "#123", ".123", "1div", "[data-x=123]"}) {
+      CAPTURE(selector);
+      REQUIRE_FALSE(lexborpp::query_selector(root, selector).has_value());
+      REQUIRE_FALSE(lexborpp::query_selector_all(root, selector).has_value());
+    }
+  }
+
+  SECTION("valid compound selectors still match") {
+    for (auto const* selector : {
+           "div#target.a[data-x=y]", "*#target", "*.a#target"}) {
+      CAPTURE(selector);
+      auto result = lexborpp::query_selector(root, selector);
+      REQUIRE(result.has_value());
+      REQUIRE(result.value() == target);
+    }
+  }
+
+  SECTION("NTTP valid compound selectors still match") {
+    REQUIRE(lexborpp::query_selector<"div#target.a[data-x=y]">(root) == target);
+    REQUIRE(lexborpp::query_selector<"*#target">(root) == target);
+    REQUIRE(lexborpp::query_selector<"*.a#target">(root) == target);
+  }
+}
+
 TEST_CASE("indexed queries respect the search scope") {
   // インデックスが文書全体で構築されていても、サブツリー起点の検索は
   // サブツリー外のノードを返してはならない。

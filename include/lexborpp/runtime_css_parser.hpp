@@ -117,7 +117,10 @@ constexpr auto parse_runtime_compound_elements(
     if (is_space(input[pos]) || input[pos] == ',' || input[pos] == '>' ||
         input[pos] == '+' || input[pos] == '~') break;
     if (!is_simple_selector_start(input[pos])) return false;
+    auto const simple_before = result.simple_count;
     if (!parse_runtime_simple_selector<Max>(input, pos, result)) return false;
+    auto const kind = result.simples[simple_before].kind;
+    if (kind == selector_simple_kind::type || kind == selector_simple_kind::universal) return false;
   }
   return true;
 }
