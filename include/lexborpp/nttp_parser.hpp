@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <ranges>
 #include <string_view>
@@ -355,33 +356,20 @@ constexpr auto parse_name(std::string_view input, std::size_t& pos) noexcept -> 
 }
 
 /**
- * @brief 属性 selector の引用付き値を切り出します。
- *
- * 空文字列（`[attr=""]`）も有効な値として許容します。
- * 未終端の引用符は不正な selector とみなします。
+ * @brief selector 内でデコード済み文字列の位置を保持します。
  */
-constexpr auto parse_quoted_value(std::string_view input, std::size_t& pos) noexcept -> std::optional<std::string_view> {
-  auto const quote = input[pos];
-  ++pos;
-  auto const begin = pos;
-  while (pos < input.size() && input[pos] != quote) {
-    ++pos;
-  }
-  if (pos >= input.size()) {
-    return std::nullopt;  // unterminated quote
-  }
-  auto const value = input.substr(begin, pos - begin);
-  ++pos;
-  return value;
-}
+struct selector_string_ref {
+  std::size_t offset{};
+  std::size_t length{};
+};
 
 /**
  * @brief 単一 selector の解析結果を保持します。
  */
 struct selector_simple_spec {
   selector_simple_kind kind{selector_simple_kind::universal};
-  std::string_view name{};
-  std::string_view value{};
+  selector_string_ref name{};
+  selector_string_ref value{};
   selector_attribute_match attribute_match{selector_attribute_match::exists};
   lxb_tag_id_t tag_id{LXB_TAG__UNDEF}; // for type kind: resolved tag id, else UNDEF
 };
@@ -412,13 +400,194 @@ struct selector_group_info {
  */
 template <std::size_t Max>
 struct selector_spec {
+  // NTTP は文字数、runtime は simple/compound/group 数 (最大 selector 256 バイト) を Max に渡す。
+  // エスケープのデコードで最大 1.5 倍程度に増えるため、余裕を持たせる。
+  static constexpr std::size_t decoded_capacity = Max * 2 > 512 ? Max * 2 : 512;
+
   std::array<selector_simple_spec, Max> simples{};
   std::size_t simple_count{};
   std::array<selector_compound_info, Max> compounds{};
   std::size_t compound_count{};
   std::array<selector_group_info, Max> groups{};
   std::size_t group_count{};
+  std::array<char, decoded_capacity> decoded{};
+  std::size_t decoded_size{};
 };
+
+template <std::size_t Max>
+[[nodiscard]] constexpr auto decoded_view(
+  selector_spec<Max> const& spec,
+  selector_string_ref const ref) noexcept -> std::string_view {
+  return {spec.decoded.data() + ref.offset, ref.length};
+}
+
+constexpr auto is_css_newline(char const c) noexcept -> bool {
+  return c == '\n' || c == '\r' || c == '\f';
+}
+
+constexpr auto is_hex_digit(char const c) noexcept -> bool {
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+constexpr auto hex_digit_value(char const c) noexcept -> std::uint32_t {
+  if (c >= '0' && c <= '9') return static_cast<std::uint32_t>(c - '0');
+  if (c >= 'a' && c <= 'f') return static_cast<std::uint32_t>(c - 'a' + 10);
+  return static_cast<std::uint32_t>(c - 'A' + 10);
+}
+
+constexpr auto append_utf8_code_point(
+  char* const out, std::size_t const capacity, std::size_t& length,
+  std::uint32_t const code_point) noexcept -> bool {
+  auto const needed = code_point <= 0x7F ? std::size_t{1}
+                    : code_point <= 0x7FF ? std::size_t{2}
+                    : code_point <= 0xFFFF ? std::size_t{3}
+                    : std::size_t{4};
+  if (length > capacity || capacity - length < needed) {
+    return false;
+  }
+  if (needed == 1) {
+    out[length++] = static_cast<char>(code_point);
+  } else if (needed == 2) {
+    out[length++] = static_cast<char>(0xC0 | (code_point >> 6));
+    out[length++] = static_cast<char>(0x80 | (code_point & 0x3F));
+  } else if (needed == 3) {
+    out[length++] = static_cast<char>(0xE0 | (code_point >> 12));
+    out[length++] = static_cast<char>(0x80 | ((code_point >> 6) & 0x3F));
+    out[length++] = static_cast<char>(0x80 | (code_point & 0x3F));
+  } else {
+    out[length++] = static_cast<char>(0xF0 | (code_point >> 18));
+    out[length++] = static_cast<char>(0x80 | ((code_point >> 12) & 0x3F));
+    out[length++] = static_cast<char>(0x80 | ((code_point >> 6) & 0x3F));
+    out[length++] = static_cast<char>(0x80 | (code_point & 0x3F));
+  }
+  return true;
+}
+
+constexpr auto decode_css_escape(
+  std::string_view const input, std::size_t& pos,
+  char* const out, std::size_t const capacity, std::size_t& out_length,
+  bool const allow_line_continuation) noexcept -> bool {
+  if (pos >= input.size() || input[pos] != '\\') {
+    return false;
+  }
+  auto const next = pos + 1;
+  if (next >= input.size()) {
+    return false;
+  }
+  if (is_css_newline(input[next])) {
+    if (!allow_line_continuation) {
+      return false;
+    }
+    pos = next + 1;
+    if (input[next] == '\r' && pos < input.size() && input[pos] == '\n') {
+      ++pos;
+    }
+    return true;
+  }
+  if (is_hex_digit(input[next])) {
+    auto code_point = std::uint32_t{0};
+    auto digits = 0;
+    pos = next;
+    while (pos < input.size() && digits < 6 && is_hex_digit(input[pos])) {
+      code_point = code_point * 16 + hex_digit_value(input[pos]);
+      ++pos;
+      ++digits;
+    }
+    if (pos < input.size() && is_space(input[pos])) {
+      if (input[pos] == '\r' && pos + 1 < input.size() && input[pos + 1] == '\n') {
+        pos += 2;
+      } else {
+        ++pos;
+      }
+    }
+    if (code_point == 0 || (code_point >= 0xD800 && code_point <= 0xDFFF) ||
+        code_point > 0x10FFFF) {
+      code_point = 0xFFFD;
+    }
+    return append_utf8_code_point(out, capacity, out_length, code_point);
+  }
+  if (out_length >= capacity) {
+    return false;
+  }
+  out[out_length++] = input[next];
+  pos = next + 1;
+  return true;
+}
+
+/**
+ * @brief CSS 識別子を読み取り、エスケープをデコードして spec の領域へ保存します。
+ */
+template <std::size_t Max>
+constexpr auto parse_name_decoded(
+  std::string_view const input, std::size_t& pos,
+  selector_spec<Max>& spec, selector_string_ref& out) noexcept -> bool {
+  auto const start = spec.decoded_size;
+  auto const capacity = spec.decoded.size() - start;
+  auto length = std::size_t{0};
+  while (pos < input.size()) {
+    if (input[pos] == '\\') {
+      if (!decode_css_escape(input, pos, spec.decoded.data() + start,
+                             capacity, length, false)) {
+        return false;
+      }
+      continue;
+    }
+    if (is_name_terminator(input[pos])) {
+      break;
+    }
+    if (length >= capacity) {
+      return false;
+    }
+    spec.decoded[start + length++] = input[pos++];
+  }
+  spec.decoded_size = start + length;
+  out = {start, length};
+  return true;
+}
+
+/**
+ * @brief CSS 引用符付き文字列を読み取り、エスケープをデコードして spec の領域へ保存します。
+ *
+ * 空文字列（`[attr=""]`）も有効な値として許容します。
+ * 未終端の引用符や未エスケープの改行は不正な selector とみなします。
+ */
+template <std::size_t Max>
+constexpr auto parse_quoted_value_decoded(
+  std::string_view const input, std::size_t& pos,
+  selector_spec<Max>& spec, selector_string_ref& out) noexcept -> bool {
+  if (pos >= input.size() || (input[pos] != '"' && input[pos] != '\'')) {
+    return false;
+  }
+  auto const quote = input[pos++];
+  auto const start = spec.decoded_size;
+  auto const capacity = spec.decoded.size() - start;
+  auto length = std::size_t{0};
+  while (pos < input.size()) {
+    auto const c = input[pos];
+    if (c == quote) {
+      ++pos;
+      spec.decoded_size = start + length;
+      out = {start, length};
+      return true;
+    }
+    if (c == '\\') {
+      if (!decode_css_escape(input, pos, spec.decoded.data() + start,
+                             capacity, length, true)) {
+        return false;
+      }
+      continue;
+    }
+    if (is_css_newline(c)) {
+      return false;
+    }
+    if (length >= capacity) {
+      return false;
+    }
+    spec.decoded[start + length++] = c;
+    ++pos;
+  }
+  return false;
+}
 
 /**
  * @brief 要素ノードの qualified name を文字列として取得します。
@@ -657,8 +826,11 @@ constexpr auto parse_simple_selector(
 
   if (input[pos] == '#') {
     ++pos;
-    auto const value = parse_name(input, pos);
-    if (value.empty()) {
+    auto value = selector_string_ref{};
+    if (!parse_name_decoded(input, pos, result, value)) {
+      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector id escape is invalid"});
+    }
+    if (value.length == 0) {
       LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector id must not be empty"});
     }
     append(selector_simple_spec{.kind = selector_simple_kind::id, .value = value});
@@ -667,8 +839,11 @@ constexpr auto parse_simple_selector(
 
   if (input[pos] == '.') {
     ++pos;
-    auto const value = parse_name(input, pos);
-    if (value.empty()) {
+    auto value = selector_string_ref{};
+    if (!parse_name_decoded(input, pos, result, value)) {
+      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector class escape is invalid"});
+    }
+    if (value.length == 0) {
       LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector class must not be empty"});
     }
     append(selector_simple_spec{.kind = selector_simple_kind::class_name, .value = value});
@@ -678,14 +853,14 @@ constexpr auto parse_simple_selector(
   if (input[pos] == '[') {
     ++pos;
     skip_spaces(input, pos);
-    auto const name = parse_name(input, pos);
-    if (name.empty()) {
+    auto name = selector_string_ref{};
+    if (!parse_name_decoded(input, pos, result, name) || name.length == 0) {
       LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector attribute name must not be empty"});
     }
     skip_spaces(input, pos);
 
     auto match = selector_attribute_match::exists;
-    auto value = std::string_view{};
+    auto value = selector_string_ref{};
     if (pos < input.size() && input[pos] != ']') {
       if (input[pos] == '=' ) {
         match = selector_attribute_match::equals;
@@ -717,17 +892,15 @@ constexpr auto parse_simple_selector(
       auto was_quoted = false;
       if (input[pos] == '"' || input[pos] == '\'') {
         was_quoted = true;
-        auto const quoted = parse_quoted_value(input, pos);
-        if (not quoted.has_value()) {
+        if (!parse_quoted_value_decoded(input, pos, result, value)) {
           LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector attribute value is missing a closing quote"});
         }
-        value = *quoted;
-      } else {
-        value = parse_name(input, pos);
+      } else if (!parse_name_decoded(input, pos, result, value)) {
+        LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector attribute value escape is invalid"});
       }
 
       // 空値は引用符付きの場合のみ有効 (`[attr=""]`)。`[attr=]` は不正。
-      if (value.empty() && not was_quoted) {
+      if (value.length == 0 && not was_quoted) {
         LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector attribute value must not be empty"});
       }
       skip_spaces(input, pos);
@@ -745,11 +918,12 @@ constexpr auto parse_simple_selector(
     LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector pseudo-classes are not supported yet"});
   }
 
-  auto const value = parse_name(input, pos);
-  if (value.empty()) {
+  auto value = selector_string_ref{};
+  if (!parse_name_decoded(input, pos, result, value) || value.length == 0) {
     LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector token is invalid"});
   }
-  append(selector_simple_spec{.kind = selector_simple_kind::type, .value = value, .tag_id = lookup_tag_id(value)});
+  auto const decoded = decoded_view(result, value);
+  append(selector_simple_spec{.kind = selector_simple_kind::type, .value = value, .tag_id = lookup_tag_id(decoded)});
 }
 
 /**

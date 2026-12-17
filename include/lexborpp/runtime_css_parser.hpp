@@ -46,24 +46,24 @@ constexpr auto parse_runtime_simple_selector(
   }
   if (input[pos] == '#') {
     ++pos;
-    auto const value = parse_name(input, pos);
-    if (value.empty()) return false;
+    auto value = selector_string_ref{};
+    if (!parse_name_decoded(input, pos, result, value) || value.length == 0) return false;
     return append(selector_simple_spec{.kind = selector_simple_kind::id, .value = value});
   }
   if (input[pos] == '.') {
     ++pos;
-    auto const value = parse_name(input, pos);
-    if (value.empty()) return false;
+    auto value = selector_string_ref{};
+    if (!parse_name_decoded(input, pos, result, value) || value.length == 0) return false;
     return append(selector_simple_spec{.kind = selector_simple_kind::class_name, .value = value});
   }
   if (input[pos] == '[') {
     ++pos;
     skip_spaces(input, pos);
-    auto const name = parse_name(input, pos);
-    if (name.empty()) return false;
+    auto name = selector_string_ref{};
+    if (!parse_name_decoded(input, pos, result, name) || name.length == 0) return false;
     skip_spaces(input, pos);
     auto match = selector_attribute_match::exists;
-    auto value = std::string_view{};
+    auto value = selector_string_ref{};
     if (pos < input.size() && input[pos] != ']') {
       if (input[pos] == '=') { match = selector_attribute_match::equals; ++pos; }
       else if (pos + 1 < input.size() && input[pos+1] == '=' && input[pos] == '~') { match = selector_attribute_match::includes; pos+=2; }
@@ -77,13 +77,11 @@ constexpr auto parse_runtime_simple_selector(
       auto was_quoted = false;
       if (input[pos] == '"' || input[pos] == '\'') {
         was_quoted = true;
-        auto const quoted = parse_quoted_value(input, pos);
-        if (!quoted.has_value()) return false;
-        value = *quoted;
-      } else {
-        value = parse_name(input, pos);
+        if (!parse_quoted_value_decoded(input, pos, result, value)) return false;
+      } else if (!parse_name_decoded(input, pos, result, value)) {
+        return false;
       }
-      if (value.empty() && !was_quoted) return false;
+      if (value.length == 0 && !was_quoted) return false;
       skip_spaces(input, pos);
     }
     if (pos >= input.size() || input[pos] != ']') return false;
@@ -102,9 +100,10 @@ constexpr auto parse_runtime_simple_selector(
     }
     return false;
   }
-  auto const value = parse_name(input, pos);
-  if (value.empty()) return false;
-  return append(selector_simple_spec{.kind = selector_simple_kind::type, .value = value, .tag_id = lookup_tag_id(value)});
+  auto value = selector_string_ref{};
+  if (!parse_name_decoded(input, pos, result, value) || value.length == 0) return false;
+  auto const decoded = decoded_view(result, value);
+  return append(selector_simple_spec{.kind = selector_simple_kind::type, .value = value, .tag_id = lookup_tag_id(decoded)});
 }
 
 template <std::size_t Max>

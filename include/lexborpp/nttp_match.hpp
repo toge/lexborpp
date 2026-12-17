@@ -40,18 +40,18 @@ template <detail::fixed_string Selector, std::size_t GI, std::size_t CompoundI, 
       if constexpr (s.tag_id != LXB_TAG__UNDEF) {
         return lxb_dom_node_tag_id(const_cast<lxb_dom_node_t*>(node)) == s.tag_id;
       } else {
-        return iequals(node_qualified_name(node), s.value);
+        return iequals(node_qualified_name(node), decoded_view(spec, s.value));
       }
     } else if constexpr (s.kind == kind::id) {
-      return get_attr_value(node, "id") == s.value;
+      return get_attr_value(node, "id") == decoded_view(spec, s.value);
     } else if constexpr (s.kind == kind::class_name) {
-      return has_class(node, s.value);
+      return has_class(node, decoded_view(spec, s.value));
     } else if constexpr (s.kind == kind::attribute) {
-      auto const value = get_attr_value(node, s.name);
+      auto const value = get_attr_value(node, decoded_view(spec, s.name));
       if (not value.has_value()) {
         return false;
       }
-      return match_attribute(*value, s.value, s.attribute_match);
+      return match_attribute(*value, decoded_view(spec, s.value), s.attribute_match);
     }
   }
 }
@@ -207,7 +207,8 @@ constexpr auto compiled_id_info() noexcept -> nttp_id_info {
       auto const& c = spec.compounds[g.compound_start + ci];
       for (auto si = std::size_t{0}; si < c.simple_count; ++si) {
         if (spec.simples[c.simple_start + si].kind == selector_simple_kind::id) {
-          return {spec.simples[c.simple_start + si].value, ci, true, ci == g.compound_count - 1};
+          auto const& simple = spec.simples[c.simple_start + si];
+          return {decoded_view(spec, simple.value), ci, true, ci == g.compound_count - 1};
         }
       }
     }
