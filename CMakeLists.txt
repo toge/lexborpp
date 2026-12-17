@@ -3,16 +3,18 @@ project(lexborpp VERSION 0.0.1 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
-include(CTest)
 
-option(BUILD_TEST "Build tests" ON)
-option(BUILD_BENCH "Build benchmarks" ON)
 option(ENABLE_WASI_MINIMAL "Enable WASI minimal (no exceptions) mode - wasi-sdk wasm32-wasip1 assumed" OFF)
 option(LEXBORPP_NATIVE_ARCH "Build with -march=native / /Ox for maximum speed (not portable across machines)" OFF)
 
-## 警告フラグ・最適化は top-level ビルドのときだけ適用する。
+## 警告フラグ・最適化・テスト用オプションは top-level ビルドのときだけ適用する。
 ## add_subdirectory() で取り込む利用者のビルド設定を汚染しないようにするため。
 if(PROJECT_IS_TOP_LEVEL)
+    include(CTest)
+
+    option(BUILD_TEST "Build tests" ON)
+    option(BUILD_BENCH "Build benchmarks" ON)
+
     # ビルドタイプ未指定なら Release を既定にする (無最適化の取りこぼし防止)。
     if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
         set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
