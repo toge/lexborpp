@@ -714,9 +714,9 @@ TEST_CASE("get_deep_text collects all descendant text nodes") {
     auto* node = fixture.by_id("target");
     REQUIRE(node != nullptr);
 
-    // Default: case A (native API)
+    // Without separator: default walker path
     REQUIRE(lexborpp::get_deep_text(node) == "Hello World");
-    // With separator: case B (node_walker)
+    // With separator: walker path
     // In "<p>Hello <b>World</b></p>", nodes are: text("Hello "), b(text("World"))
     // get_deep_text(node, " ") -> "Hello " + " " + "World" = "Hello  World"
     REQUIRE(lexborpp::get_deep_text(node, " ") == "Hello  World");
@@ -766,10 +766,8 @@ TEST_CASE("get_deep_text collects all descendant text nodes") {
     REQUIRE(node != nullptr);
 
     // The signature is `lxb_dom_node_t const*`; callers must be able to pass
-    // a pointer-to-const without explicit casts. The implementation may still
-    // call back into the document allocator for the native path; that is a
-    // document-scoped side effect (document's arena), not a mutation of the
-    // node itself. This test pins the contract.
+    // a pointer-to-const without explicit casts. The walker only reads nodes
+    // and never mutates the node itself. This test pins the contract.
     auto const* const_node = static_cast<lxb_dom_node_t const*>(node);
     REQUIRE(lexborpp::get_deep_text(const_node) == "Hello World");
   }
@@ -780,13 +778,33 @@ TEST_CASE("get_deep_text collects all descendant text nodes") {
     auto* node = fixture.by_id("target");
     REQUIRE(node != nullptr);
 
-    // The native path borrows from the document's arena and frees it before
-    // returning. Calling repeatedly must not corrupt the result or leak into
-    // a use-after-free on the next call.
+    // Calling repeatedly must return the same result without corrupting state
+    // or introducing a use-after-free.
     constexpr auto kRepeatCalls = 32;
     for (auto i = 0; i < kRepeatCalls; ++i) {
       REQUIRE(lexborpp::get_deep_text(node) == "Repeatable");
     }
+  }
+
+  SECTION("Document root returns descendant text in both modes") {
+    auto const html = R"HTML(<!--comment--><div>Hello <b>World</b></div>)HTML";
+    auto fixture = html_document_fixture{html};
+    auto* root = fixture.document_node();
+    REQUIRE(root != nullptr);
+
+    REQUIRE(lexborpp::get_deep_text(root) == "Hello World");
+    REQUIRE(lexborpp::get_deep_text(root, "|") == "Hello |World");
+  }
+
+  SECTION("Comment node returns empty text in both modes") {
+    auto const html = R"HTML(<!--comment-->)HTML";
+    auto fixture = html_document_fixture{html};
+    auto* comment = lxb_dom_node_first_child(fixture.document_node());
+    REQUIRE(comment != nullptr);
+    REQUIRE(comment->type == LXB_DOM_NODE_TYPE_COMMENT);
+
+    REQUIRE(lexborpp::get_deep_text(comment).empty());
+    REQUIRE(lexborpp::get_deep_text(comment, "|").empty());
   }
 }
 
