@@ -1,8 +1,8 @@
 #ifndef LEXBORPP_NTTP_MATCH_HPP_
 #define LEXBORPP_NTTP_MATCH_HPP_
 
-#include <array>
 #include <cstddef>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -19,9 +19,9 @@ namespace detail {
 template <detail::fixed_string Selector>
 inline constexpr auto compiled_selector_v = parse_selector_spec<Selector>();
 
-// --- Match a single simple selector (compile-time kind dispatch) ---
+// --- Compile-time specialized matching (shares simple matching helpers) ---
 template <detail::fixed_string Selector, std::size_t GI, std::size_t CompoundI, std::size_t SimpleI>
-[[nodiscard]] constexpr auto match_simple(
+[[nodiscard]] inline auto match_simple_nttp(
   lxb_dom_node_t const* node) noexcept -> bool {
   constexpr auto& spec = compiled_selector_v<Selector>;
   constexpr auto& g = spec.groups[GI];
@@ -35,37 +35,36 @@ template <detail::fixed_string Selector, std::size_t GI, std::size_t CompoundI, 
     if (node == nullptr || is_non_element_node(node)) {
       return false;
     }
-
     if constexpr (s.kind == kind::type) {
       if constexpr (s.tag_id != LXB_TAG__UNDEF) {
-        return lxb_dom_node_tag_id(const_cast<lxb_dom_node_t*>(node)) == s.tag_id;
+        return match_tag_id_selector(node, s.tag_id);
       } else {
-        return iequals(node_qualified_name(node), decoded_view(spec, s.value));
+        return match_type_name_selector(node, decoded_view(spec, s.value));
       }
     } else if constexpr (s.kind == kind::id) {
-      return get_attr_value(node, "id") == decoded_view(spec, s.value);
+      return match_id_selector(node, decoded_view(spec, s.value));
     } else if constexpr (s.kind == kind::class_name) {
-      return has_class(node, decoded_view(spec, s.value));
+      return match_class_selector(node, decoded_view(spec, s.value));
     } else if constexpr (s.kind == kind::attribute) {
-      auto const value = get_attr_value(node, decoded_view(spec, s.name));
-      if (not value.has_value()) {
-        return false;
-      }
-      return match_attribute(*value, decoded_view(spec, s.value), s.attribute_match);
+      return match_attribute_selector(
+        node,
+        decoded_view(spec, s.name),
+        decoded_view(spec, s.value),
+        s.attribute_match);
     }
   }
+  return false;
 }
 
-// --- Match all simple selectors in compound I (AND via fold) ---
 template <detail::fixed_string Selector, std::size_t GI, std::size_t CompoundI, std::size_t... SimpleIs>
-[[nodiscard]] constexpr auto match_compound_impl(
+[[nodiscard]] inline auto match_compound_impl(
   lxb_dom_node_t const* node,
   std::index_sequence<SimpleIs...>) noexcept -> bool {
-  return (... && match_simple<Selector, GI, CompoundI, SimpleIs>(node));
+  return (... && match_simple_nttp<Selector, GI, CompoundI, SimpleIs>(node));
 }
 
 template <detail::fixed_string Selector, std::size_t GI, std::size_t CompoundI>
-[[nodiscard]] constexpr auto match_compound(
+[[nodiscard]] inline auto match_compound_nttp(
   lxb_dom_node_t const* node) noexcept -> bool {
   constexpr auto& spec = compiled_selector_v<Selector>;
   constexpr auto& g = spec.groups[GI];
@@ -75,20 +74,17 @@ template <detail::fixed_string Selector, std::size_t GI, std::size_t CompoundI>
     node, std::make_index_sequence<simple_count>{});
 }
 
-// --- Recursive right-to-left chain matching ---
-// Base case: I == 0, just match this compound
 template <detail::fixed_string Selector, std::size_t GI, std::size_t I = 0>
-[[nodiscard]] constexpr auto match_compound_chain(
+[[nodiscard]] inline auto match_compound_chain_nttp(
   lxb_dom_node_t const* node) noexcept -> bool {
-  return match_compound<Selector, GI, I>(node);
+  return match_compound_nttp<Selector, GI, I>(node);
 }
 
-// Recursive case: match current, then follow combinator to parent/sibling
 template <detail::fixed_string Selector, std::size_t GI, std::size_t I>
   requires (I > 0)
-[[nodiscard]] constexpr auto match_compound_chain(
+[[nodiscard]] inline auto match_compound_chain_nttp(
   lxb_dom_node_t const* node) noexcept -> bool {
-  if (not match_compound<Selector, GI, I>(node)) {
+  if (not match_compound_nttp<Selector, GI, I>(node)) {
     return false;
   }
 
@@ -98,20 +94,19 @@ template <detail::fixed_string Selector, std::size_t GI, std::size_t I>
   constexpr auto relation = c.relation;
 
   if constexpr (relation == selector_combinator::child) {
-    return match_compound_chain<Selector, GI, I - 1>(parent_element(node));
+    return match_compound_chain_nttp<Selector, GI, I - 1>(parent_element(node));
   } else if constexpr (relation == selector_combinator::adjacent_sibling) {
-    return match_compound_chain<Selector, GI, I - 1>(prev_element_sibling(node));
+    return match_compound_chain_nttp<Selector, GI, I - 1>(prev_element_sibling(node));
   } else if constexpr (relation == selector_combinator::following_sibling) {
     for (auto* prev = prev_element_sibling(node); prev != nullptr; prev = prev_element_sibling(prev)) {
-      if (match_compound_chain<Selector, GI, I - 1>(prev)) {
+      if (match_compound_chain_nttp<Selector, GI, I - 1>(prev)) {
         return true;
       }
     }
     return false;
   } else {
-    // descendant: walk up ancestors
     for (auto* ancestor = parent_element(node); ancestor != nullptr; ancestor = parent_element(ancestor)) {
-      if (match_compound_chain<Selector, GI, I - 1>(ancestor)) {
+      if (match_compound_chain_nttp<Selector, GI, I - 1>(ancestor)) {
         return true;
       }
     }
@@ -119,42 +114,40 @@ template <detail::fixed_string Selector, std::size_t GI, std::size_t I>
   }
 }
 
-// --- Match a selector group ---
 template <detail::fixed_string Selector, std::size_t GI>
-[[nodiscard]] constexpr auto match_group(
+[[nodiscard]] inline auto match_group_nttp(
   lxb_dom_node_t const* node) noexcept -> bool {
   constexpr auto& g = compiled_selector_v<Selector>.groups[GI];
   constexpr auto compound_count = g.compound_count;
   if constexpr (compound_count == 0) {
     return false;
   } else {
-    return match_compound_chain<Selector, GI, compound_count - 1>(node);
+    return match_compound_chain_nttp<Selector, GI, compound_count - 1>(node);
   }
 }
 
-// --- Match all selector groups (comma-separated) ---
 template <detail::fixed_string Selector, std::size_t... GIs>
-[[nodiscard]] constexpr auto match_all_groups(
+[[nodiscard]] inline auto match_all_groups_nttp(
   lxb_dom_node_t const* node,
   std::index_sequence<GIs...>) noexcept -> bool {
-  return (... || match_group<Selector, GIs>(node));
+  return (... || match_group_nttp<Selector, GIs>(node));
 }
 
-// --- Public match entry point ---
 template <detail::fixed_string Selector>
-[[nodiscard]] constexpr auto match_selector_compiled(
+[[nodiscard]] inline auto match_selector_compiled(
   lxb_dom_node_t const* node) noexcept -> bool {
   if (node == nullptr) {
     return false;
   }
   constexpr auto group_count = compiled_selector_v<Selector>.group_count;
-  return match_all_groups<Selector>(
+  return match_all_groups_nttp<Selector>(
     node, std::make_index_sequence<group_count>{});
 }
 
 // --- Query implementations (walk DOM, test each node) ---
 template <detail::fixed_string Selector>
-[[nodiscard]] auto inline query_selector_impl(lxb_dom_node_t const* node) noexcept -> lxb_dom_node_t* {
+[[nodiscard]] auto inline query_selector_impl(
+  lxb_dom_node_t const* node) noexcept -> lxb_dom_node_t* {
   if (node == nullptr) {
     return nullptr;
   }
@@ -170,7 +163,8 @@ template <detail::fixed_string Selector>
 }
 
 template <detail::fixed_string Selector>
-[[nodiscard]] auto inline query_selector_all_impl(lxb_dom_node_t const* node) -> std::vector<lxb_dom_node_t*> {
+[[nodiscard]] auto inline query_selector_all_impl(
+  lxb_dom_node_t const* node) -> std::vector<lxb_dom_node_t*> {
   auto result = std::vector<lxb_dom_node_t*>{};
   if (node == nullptr) {
     return result;
@@ -187,35 +181,6 @@ template <detail::fixed_string Selector>
   return result;
 }
 
-// --- Compile-time id prefilter extraction ---
-
-struct nttp_id_info {
-  std::string_view value{};
-  std::size_t compound_idx{};
-  bool found{false};
-  bool is_last{false};
-};
-
-template <detail::fixed_string Selector>
-constexpr auto compiled_id_info() noexcept -> nttp_id_info {
-  constexpr auto& spec = compiled_selector_v<Selector>;
-  if constexpr (spec.group_count != 1) {
-    return {};
-  } else {
-    constexpr auto& g = spec.groups[0];
-    for (auto ci = g.compound_count; ci-- > 0;) {
-      auto const& c = spec.compounds[g.compound_start + ci];
-      for (auto si = std::size_t{0}; si < c.simple_count; ++si) {
-        if (spec.simples[c.simple_start + si].kind == selector_simple_kind::id) {
-          auto const& simple = spec.simples[c.simple_start + si];
-          return {decoded_view(spec, simple.value), ci, true, ci == g.compound_count - 1};
-        }
-      }
-    }
-    return {};
-  }
-}
-
 // --- Query implementations with document_id_index ---
 // NOTE: インデックスは構築時のスナップショットです。構築後に DOM を編集した場合、
 //       結果は古いノードを指す可能性があります。検索の直前に rebuild してください。
@@ -229,7 +194,7 @@ template <detail::fixed_string Selector>
   if (node == nullptr) {
     return nullptr;
   }
-  constexpr auto info = compiled_id_info<Selector>();
+  constexpr auto info = get_id_prefilter(compiled_selector_v<Selector>);
   if constexpr (info.found && info.is_last) {
     if (index.covers_scope(node) && !index.is_ambiguous(info.value)) {
       auto* found = index.find(info.value);
@@ -248,7 +213,7 @@ template <detail::fixed_string Selector>
   if (node == nullptr) {
     return {};
   }
-  constexpr auto info = compiled_id_info<Selector>();
+  constexpr auto info = get_id_prefilter(compiled_selector_v<Selector>);
   if constexpr (info.found && info.is_last) {
     if (index.covers_scope(node) && !index.is_ambiguous(info.value)) {
       auto* found = index.find(info.value);
