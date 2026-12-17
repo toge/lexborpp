@@ -31,7 +31,7 @@
 
 | パス | 役割 |
 | --- | --- |
-| `include/lexborpp.hpp` | 公開ヘッダ。**umbrella** で、`include/lexborpp/` 配下の 11 ファイル (`core.hpp`, `tag_name.hpp`, `serialize_runtime.hpp`, `nttp_parser.hpp`, `nttp_match.hpp`, `nttp_range_adapters.hpp`, `nttp_query.hpp`, `ranges_specializations.hpp`, `document_id_index.hpp`, `runtime_css_parser.hpp`, `runtime_css_match.hpp`) を再 include する。利用者向けの include パスは `<lexborpp.hpp>` のまま。 |
+| `include/lexborpp.hpp` | 公開ヘッダ。**umbrella** で、`include/lexborpp/` 配下の 12 ファイル (`config.hpp`, `core.hpp`, `tag_name.hpp`, `serialize_runtime.hpp`, `nttp_parser.hpp`, `nttp_match.hpp`, `nttp_range_adapters.hpp`, `nttp_query.hpp`, `ranges_specializations.hpp`, `document_id_index.hpp`, `runtime_css_parser.hpp`, `runtime_css_match.hpp`) を再 include する。利用者向けの include パスは `<lexborpp.hpp>` のまま。 |
 | `CMakeLists.txt` | ルート。`lexborpp::lexborpp` (INTERFACE) を export |
 | `cmake/lexborppConfig.cmake.in` | `find_package(lexborpp CONFIG)` 用のテンプレ。利用側で Lexbor を再解決する |
 | `cmake/lexborppResolveLexbor.cmake` | config target / raw header・library の共通 Lexbor resolver |
