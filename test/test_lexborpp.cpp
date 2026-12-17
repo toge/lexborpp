@@ -841,7 +841,38 @@ TEST_CASE("sibling and attribute walkers preserve parser order") {
 TEST_CASE("tag_name returns representative tag names") {
   REQUIRE(lexborpp::tag_name(LXB_TAG_DIV) == "DIV");
   REQUIRE(lexborpp::tag_name(LXB_TAG__TEXT) == "TEXT");
+  REQUIRE(lexborpp::tag_name(LXB_TAG_SEARCH) == "SEARCH");
+  REQUIRE(lexborpp::tag_name(LXB_TAG_SELECTEDCONTENT) == "SELECTEDCONTENT");
   REQUIRE(lexborpp::tag_name(static_cast<lxb_tag_id_t>(999999)).empty());
+}
+
+TEST_CASE("Search and SelectedContent tags are available in selectors") {
+  auto fixture = html_document_fixture{
+    R"(<search id="search"><selectedcontent id="selected"></selectedcontent></search>)"};
+  auto* root = fixture.document_node();
+  auto* search = fixture.by_id("search");
+  auto* selected = fixture.by_id("selected");
+  REQUIRE(search != nullptr);
+  REQUIRE(selected != nullptr);
+  REQUIRE(lxb_dom_node_tag_id(search) == LXB_TAG_SEARCH);
+  REQUIRE(lxb_dom_node_tag_id(selected) == LXB_TAG_SELECTEDCONTENT);
+
+  REQUIRE(lexborpp::detail::lookup_tag_id("search") == LXB_TAG_SEARCH);
+  REQUIRE(lexborpp::detail::lookup_tag_id("SEARCH") == LXB_TAG_SEARCH);
+  REQUIRE(lexborpp::detail::lookup_tag_id("selectedcontent") == LXB_TAG_SELECTEDCONTENT);
+  REQUIRE(lexborpp::detail::lookup_tag_id("SelectedContent") == LXB_TAG_SELECTEDCONTENT);
+  REQUIRE(lexborpp::detail::lookup_tag_id("text") == LXB_TAG__UNDEF);
+
+  for (auto const& entry : lexborpp::detail::kTagNameEntries) {
+    CAPTURE(entry.name);
+    REQUIRE(lexborpp::detail::lookup_tag_id(entry.name) == entry.id);
+    REQUIRE(lexborpp::tag_name(entry.id) == entry.name);
+  }
+
+  auto search_result = lexborpp::query_selector(root, "search");
+  REQUIRE(search_result.has_value());
+  REQUIRE(search_result.value() == search);
+  REQUIRE(lexborpp::query_selector<"selectedcontent">(root) == selected);
 }
 
 TEST_CASE("walkers compose with std ranges adaptors") {

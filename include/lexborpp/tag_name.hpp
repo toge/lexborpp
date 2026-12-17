@@ -1,19 +1,264 @@
 #ifndef LEXBORPP_TAG_NAME_HPP_
 #define LEXBORPP_TAG_NAME_HPP_
 
+#include <array>
+#include <cstddef>
 #include <string_view>
 
 #include "lexbor/dom/dom.h"
 
 namespace lexborpp {
+namespace detail {
+
+/**
+ * @brief Lexbor のタグ ID と大文字の代表名の対応表です。
+ *
+ * `tag_name()` と NTTP / runtime の型 selector 最適化で共有します。
+ */
+struct tag_name_entry {
+  std::string_view name;
+  lxb_tag_id_t id;
+};
+
+constexpr auto ascii_lower(char const c) noexcept -> char {
+  if (c >= 'A' && c <= 'Z') {
+    return static_cast<char>(c - 'A' + 'a');
+  }
+  return c;
+}
+
+constexpr auto compare_tag_name_ci(
+  std::string_view const lhs, std::string_view const rhs) noexcept -> int {
+  auto const length = lhs.size() < rhs.size() ? lhs.size() : rhs.size();
+  for (auto i = std::size_t{0}; i < length; ++i) {
+    auto const l = ascii_lower(lhs[i]);
+    auto const r = ascii_lower(rhs[i]);
+    if (l < r) return -1;
+    if (l > r) return 1;
+  }
+  if (lhs.size() < rhs.size()) return -1;
+  if (lhs.size() > rhs.size()) return 1;
+  return 0;
+}
+
+inline constexpr std::array<tag_name_entry, 192> kTagNameEntries{{
+    {"A", LXB_TAG_A},
+    {"ABBR", LXB_TAG_ABBR},
+    {"ACRONYM", LXB_TAG_ACRONYM},
+    {"ADDRESS", LXB_TAG_ADDRESS},
+    {"ALTGLYPH", LXB_TAG_ALTGLYPH},
+    {"ALTGLYPHDEF", LXB_TAG_ALTGLYPHDEF},
+    {"ALTGLYPHITEM", LXB_TAG_ALTGLYPHITEM},
+    {"ANIMATECOLOR", LXB_TAG_ANIMATECOLOR},
+    {"ANIMATEMOTION", LXB_TAG_ANIMATEMOTION},
+    {"ANIMATETRANSFORM", LXB_TAG_ANIMATETRANSFORM},
+    {"ANNOTATION_XML", LXB_TAG_ANNOTATION_XML},
+    {"APPLET", LXB_TAG_APPLET},
+    {"AREA", LXB_TAG_AREA},
+    {"ARTICLE", LXB_TAG_ARTICLE},
+    {"ASIDE", LXB_TAG_ASIDE},
+    {"AUDIO", LXB_TAG_AUDIO},
+    {"B", LXB_TAG_B},
+    {"BASE", LXB_TAG_BASE},
+    {"BASEFONT", LXB_TAG_BASEFONT},
+    {"BDI", LXB_TAG_BDI},
+    {"BDO", LXB_TAG_BDO},
+    {"BGSOUND", LXB_TAG_BGSOUND},
+    {"BIG", LXB_TAG_BIG},
+    {"BLINK", LXB_TAG_BLINK},
+    {"BLOCKQUOTE", LXB_TAG_BLOCKQUOTE},
+    {"BODY", LXB_TAG_BODY},
+    {"BR", LXB_TAG_BR},
+    {"BUTTON", LXB_TAG_BUTTON},
+    {"CANVAS", LXB_TAG_CANVAS},
+    {"CAPTION", LXB_TAG_CAPTION},
+    {"CENTER", LXB_TAG_CENTER},
+    {"CITE", LXB_TAG_CITE},
+    {"CLIPPATH", LXB_TAG_CLIPPATH},
+    {"CODE", LXB_TAG_CODE},
+    {"COL", LXB_TAG_COL},
+    {"COLGROUP", LXB_TAG_COLGROUP},
+    {"DATA", LXB_TAG_DATA},
+    {"DATALIST", LXB_TAG_DATALIST},
+    {"DD", LXB_TAG_DD},
+    {"DEL", LXB_TAG_DEL},
+    {"DESC", LXB_TAG_DESC},
+    {"DETAILS", LXB_TAG_DETAILS},
+    {"DFN", LXB_TAG_DFN},
+    {"DIALOG", LXB_TAG_DIALOG},
+    {"DIR", LXB_TAG_DIR},
+    {"DIV", LXB_TAG_DIV},
+    {"DL", LXB_TAG_DL},
+    {"DT", LXB_TAG_DT},
+    {"EM", LXB_TAG_EM},
+    {"EMBED", LXB_TAG_EMBED},
+    {"FEBLEND", LXB_TAG_FEBLEND},
+    {"FECOLORMATRIX", LXB_TAG_FECOLORMATRIX},
+    {"FECOMPONENTTRANSFER", LXB_TAG_FECOMPONENTTRANSFER},
+    {"FECOMPOSITE", LXB_TAG_FECOMPOSITE},
+    {"FECONVOLVEMATRIX", LXB_TAG_FECONVOLVEMATRIX},
+    {"FEDIFFUSELIGHTING", LXB_TAG_FEDIFFUSELIGHTING},
+    {"FEDISPLACEMENTMAP", LXB_TAG_FEDISPLACEMENTMAP},
+    {"FEDISTANTLIGHT", LXB_TAG_FEDISTANTLIGHT},
+    {"FEDROPSHADOW", LXB_TAG_FEDROPSHADOW},
+    {"FEFLOOD", LXB_TAG_FEFLOOD},
+    {"FEFUNCA", LXB_TAG_FEFUNCA},
+    {"FEFUNCB", LXB_TAG_FEFUNCB},
+    {"FEFUNCG", LXB_TAG_FEFUNCG},
+    {"FEFUNCR", LXB_TAG_FEFUNCR},
+    {"FEGAUSSIANBLUR", LXB_TAG_FEGAUSSIANBLUR},
+    {"FEIMAGE", LXB_TAG_FEIMAGE},
+    {"FEMERGE", LXB_TAG_FEMERGE},
+    {"FEMERGENODE", LXB_TAG_FEMERGENODE},
+    {"FEMORPHOLOGY", LXB_TAG_FEMORPHOLOGY},
+    {"FEOFFSET", LXB_TAG_FEOFFSET},
+    {"FEPOINTLIGHT", LXB_TAG_FEPOINTLIGHT},
+    {"FESPECULARLIGHTING", LXB_TAG_FESPECULARLIGHTING},
+    {"FESPOTLIGHT", LXB_TAG_FESPOTLIGHT},
+    {"FETILE", LXB_TAG_FETILE},
+    {"FETURBULENCE", LXB_TAG_FETURBULENCE},
+    {"FIELDSET", LXB_TAG_FIELDSET},
+    {"FIGCAPTION", LXB_TAG_FIGCAPTION},
+    {"FIGURE", LXB_TAG_FIGURE},
+    {"FONT", LXB_TAG_FONT},
+    {"FOOTER", LXB_TAG_FOOTER},
+    {"FOREIGNOBJECT", LXB_TAG_FOREIGNOBJECT},
+    {"FORM", LXB_TAG_FORM},
+    {"FRAME", LXB_TAG_FRAME},
+    {"FRAMESET", LXB_TAG_FRAMESET},
+    {"GLYPHREF", LXB_TAG_GLYPHREF},
+    {"H1", LXB_TAG_H1},
+    {"H2", LXB_TAG_H2},
+    {"H3", LXB_TAG_H3},
+    {"H4", LXB_TAG_H4},
+    {"H5", LXB_TAG_H5},
+    {"H6", LXB_TAG_H6},
+    {"HEAD", LXB_TAG_HEAD},
+    {"HEADER", LXB_TAG_HEADER},
+    {"HGROUP", LXB_TAG_HGROUP},
+    {"HR", LXB_TAG_HR},
+    {"HTML", LXB_TAG_HTML},
+    {"I", LXB_TAG_I},
+    {"IFRAME", LXB_TAG_IFRAME},
+    {"IMAGE", LXB_TAG_IMAGE},
+    {"IMG", LXB_TAG_IMG},
+    {"INPUT", LXB_TAG_INPUT},
+    {"INS", LXB_TAG_INS},
+    {"ISINDEX", LXB_TAG_ISINDEX},
+    {"KBD", LXB_TAG_KBD},
+    {"KEYGEN", LXB_TAG_KEYGEN},
+    {"LABEL", LXB_TAG_LABEL},
+    {"LEGEND", LXB_TAG_LEGEND},
+    {"LI", LXB_TAG_LI},
+    {"LINEARGRADIENT", LXB_TAG_LINEARGRADIENT},
+    {"LINK", LXB_TAG_LINK},
+    {"LISTING", LXB_TAG_LISTING},
+    {"MAIN", LXB_TAG_MAIN},
+    {"MALIGNMARK", LXB_TAG_MALIGNMARK},
+    {"MAP", LXB_TAG_MAP},
+    {"MARK", LXB_TAG_MARK},
+    {"MARQUEE", LXB_TAG_MARQUEE},
+    {"MATH", LXB_TAG_MATH},
+    {"MENU", LXB_TAG_MENU},
+    {"META", LXB_TAG_META},
+    {"METER", LXB_TAG_METER},
+    {"MFENCED", LXB_TAG_MFENCED},
+    {"MGLYPH", LXB_TAG_MGLYPH},
+    {"MI", LXB_TAG_MI},
+    {"MN", LXB_TAG_MN},
+    {"MO", LXB_TAG_MO},
+    {"MS", LXB_TAG_MS},
+    {"MTEXT", LXB_TAG_MTEXT},
+    {"MULTICOL", LXB_TAG_MULTICOL},
+    {"NAV", LXB_TAG_NAV},
+    {"NEXTID", LXB_TAG_NEXTID},
+    {"NOBR", LXB_TAG_NOBR},
+    {"NOEMBED", LXB_TAG_NOEMBED},
+    {"NOFRAMES", LXB_TAG_NOFRAMES},
+    {"NOSCRIPT", LXB_TAG_NOSCRIPT},
+    {"OBJECT", LXB_TAG_OBJECT},
+    {"OL", LXB_TAG_OL},
+    {"OPTGROUP", LXB_TAG_OPTGROUP},
+    {"OPTION", LXB_TAG_OPTION},
+    {"OUTPUT", LXB_TAG_OUTPUT},
+    {"P", LXB_TAG_P},
+    {"PARAM", LXB_TAG_PARAM},
+    {"PATH", LXB_TAG_PATH},
+    {"PICTURE", LXB_TAG_PICTURE},
+    {"PLAINTEXT", LXB_TAG_PLAINTEXT},
+    {"PRE", LXB_TAG_PRE},
+    {"PROGRESS", LXB_TAG_PROGRESS},
+    {"Q", LXB_TAG_Q},
+    {"RADIALGRADIENT", LXB_TAG_RADIALGRADIENT},
+    {"RB", LXB_TAG_RB},
+    {"RP", LXB_TAG_RP},
+    {"RT", LXB_TAG_RT},
+    {"RTC", LXB_TAG_RTC},
+    {"RUBY", LXB_TAG_RUBY},
+    {"S", LXB_TAG_S},
+    {"SAMP", LXB_TAG_SAMP},
+    {"SCRIPT", LXB_TAG_SCRIPT},
+    {"SEARCH", LXB_TAG_SEARCH},
+    {"SECTION", LXB_TAG_SECTION},
+    {"SELECT", LXB_TAG_SELECT},
+    {"SELECTEDCONTENT", LXB_TAG_SELECTEDCONTENT},
+    {"SLOT", LXB_TAG_SLOT},
+    {"SMALL", LXB_TAG_SMALL},
+    {"SOURCE", LXB_TAG_SOURCE},
+    {"SPACER", LXB_TAG_SPACER},
+    {"SPAN", LXB_TAG_SPAN},
+    {"STRIKE", LXB_TAG_STRIKE},
+    {"STRONG", LXB_TAG_STRONG},
+    {"STYLE", LXB_TAG_STYLE},
+    {"SUB", LXB_TAG_SUB},
+    {"SUMMARY", LXB_TAG_SUMMARY},
+    {"SUP", LXB_TAG_SUP},
+    {"SVG", LXB_TAG_SVG},
+    {"TABLE", LXB_TAG_TABLE},
+    {"TBODY", LXB_TAG_TBODY},
+    {"TD", LXB_TAG_TD},
+    {"TEMPLATE", LXB_TAG_TEMPLATE},
+    {"TEXTAREA", LXB_TAG_TEXTAREA},
+    {"TEXTPATH", LXB_TAG_TEXTPATH},
+    {"TFOOT", LXB_TAG_TFOOT},
+    {"TH", LXB_TAG_TH},
+    {"THEAD", LXB_TAG_THEAD},
+    {"TIME", LXB_TAG_TIME},
+    {"TITLE", LXB_TAG_TITLE},
+    {"TR", LXB_TAG_TR},
+    {"TRACK", LXB_TAG_TRACK},
+    {"TT", LXB_TAG_TT},
+    {"U", LXB_TAG_U},
+    {"UL", LXB_TAG_UL},
+    {"VAR", LXB_TAG_VAR},
+    {"VIDEO", LXB_TAG_VIDEO},
+    {"WBR", LXB_TAG_WBR},
+    {"XMP", LXB_TAG_XMP},
+}};
+
+constexpr auto tag_name_entries_are_sorted() noexcept -> bool {
+  for (auto i = std::size_t{1}; i < kTagNameEntries.size(); ++i) {
+    if (kTagNameEntries[i - 1].id >= kTagNameEntries[i].id) {
+      return false;
+    }
+    if (compare_tag_name_ci(kTagNameEntries[i - 1].name,
+                            kTagNameEntries[i].name) >= 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static_assert(tag_name_entries_are_sorted(),
+  "kTagNameEntries must be sorted by tag id and case-insensitive name");
+
+}  // namespace detail
+
 /**
  * @brief Lexbor のタグ ID を可読なタグ名へ変換します。
  *
  * @param tag_id 変換対象のタグ ID です。
  * @return auto 対応するタグ名を返します。未知の場合は空文字列ビューを返します。
- *
- * @note このマッピングは Lexbor のタグ列挙 (`LXB_TAG_*`) と手動で同期しています。
- *       新しいタグが Lexbor に追加された場合はこの switch も更新が必要です。
  */
 auto inline tag_name(lxb_tag_id_t const tag_id) noexcept {
   using namespace std::string_view_literals;
@@ -24,198 +269,23 @@ auto inline tag_name(lxb_tag_id_t const tag_id) noexcept {
   case LXB_TAG__DOCUMENT: return "DOCUMENT"sv;
   case LXB_TAG__EM_COMMENT: return "EM_COMMENT"sv;
   case LXB_TAG__EM_DOCTYPE: return "EM_DOCTYPE"sv;
-  case LXB_TAG_A: return "A"sv;
-  case LXB_TAG_ABBR: return "ABBR"sv;
-  case LXB_TAG_ACRONYM: return "ACRONYM"sv;
-  case LXB_TAG_ADDRESS: return "ADDRESS"sv;
-  case LXB_TAG_ALTGLYPH: return "ALTGLYPH"sv;
-  case LXB_TAG_ALTGLYPHDEF: return "ALTGLYPHDEF"sv;
-  case LXB_TAG_ALTGLYPHITEM: return "ALTGLYPHITEM"sv;
-  case LXB_TAG_ANIMATECOLOR: return "ANIMATECOLOR"sv;
-  case LXB_TAG_ANIMATEMOTION: return "ANIMATEMOTION"sv;
-  case LXB_TAG_ANIMATETRANSFORM: return "ANIMATETRANSFORM"sv;
-  case LXB_TAG_ANNOTATION_XML: return "ANNOTATION_XML"sv;
-  case LXB_TAG_APPLET: return "APPLET"sv;
-  case LXB_TAG_AREA: return "AREA"sv;
-  case LXB_TAG_ARTICLE: return "ARTICLE"sv;
-  case LXB_TAG_ASIDE: return "ASIDE"sv;
-  case LXB_TAG_AUDIO: return "AUDIO"sv;
-  case LXB_TAG_B: return "B"sv;
-  case LXB_TAG_BASE: return "BASE"sv;
-  case LXB_TAG_BASEFONT: return "BASEFONT"sv;
-  case LXB_TAG_BDI: return "BDI"sv;
-  case LXB_TAG_BDO: return "BDO"sv;
-  case LXB_TAG_BGSOUND: return "BGSOUND"sv;
-  case LXB_TAG_BIG: return "BIG"sv;
-  case LXB_TAG_BLINK: return "BLINK"sv;
-  case LXB_TAG_BLOCKQUOTE: return "BLOCKQUOTE"sv;
-  case LXB_TAG_BODY: return "BODY"sv;
-  case LXB_TAG_BR: return "BR"sv;
-  case LXB_TAG_BUTTON: return "BUTTON"sv;
-  case LXB_TAG_CANVAS: return "CANVAS"sv;
-  case LXB_TAG_CAPTION: return "CAPTION"sv;
-  case LXB_TAG_CENTER: return "CENTER"sv;
-  case LXB_TAG_CITE: return "CITE"sv;
-  case LXB_TAG_CLIPPATH: return "CLIPPATH"sv;
-  case LXB_TAG_CODE: return "CODE"sv;
-  case LXB_TAG_COL: return "COL"sv;
-  case LXB_TAG_COLGROUP: return "COLGROUP"sv;
-  case LXB_TAG_DATA: return "DATA"sv;
-  case LXB_TAG_DATALIST: return "DATALIST"sv;
-  case LXB_TAG_DD: return "DD"sv;
-  case LXB_TAG_DEL: return "DEL"sv;
-  case LXB_TAG_DESC: return "DESC"sv;
-  case LXB_TAG_DETAILS: return "DETAILS"sv;
-  case LXB_TAG_DFN: return "DFN"sv;
-  case LXB_TAG_DIALOG: return "DIALOG"sv;
-  case LXB_TAG_DIR: return "DIR"sv;
-  case LXB_TAG_DIV: return "DIV"sv;
-  case LXB_TAG_DL: return "DL"sv;
-  case LXB_TAG_DT: return "DT"sv;
-  case LXB_TAG_EM: return "EM"sv;
-  case LXB_TAG_EMBED: return "EMBED"sv;
-  case LXB_TAG_FEBLEND: return "FEBLEND"sv;
-  case LXB_TAG_FECOLORMATRIX: return "FECOLORMATRIX"sv;
-  case LXB_TAG_FECOMPONENTTRANSFER: return "FECOMPONENTTRANSFER"sv;
-  case LXB_TAG_FECOMPOSITE: return "FECOMPOSITE"sv;
-  case LXB_TAG_FECONVOLVEMATRIX: return "FECONVOLVEMATRIX"sv;
-  case LXB_TAG_FEDIFFUSELIGHTING: return "FEDIFFUSELIGHTING"sv;
-  case LXB_TAG_FEDISPLACEMENTMAP: return "FEDISPLACEMENTMAP"sv;
-  case LXB_TAG_FEDISTANTLIGHT: return "FEDISTANTLIGHT"sv;
-  case LXB_TAG_FEDROPSHADOW: return "FEDROPSHADOW"sv;
-  case LXB_TAG_FEFLOOD: return "FEFLOOD"sv;
-  case LXB_TAG_FEFUNCA: return "FEFUNCA"sv;
-  case LXB_TAG_FEFUNCB: return "FEFUNCB"sv;
-  case LXB_TAG_FEFUNCG: return "FEFUNCG"sv;
-  case LXB_TAG_FEFUNCR: return "FEFUNCR"sv;
-  case LXB_TAG_FEGAUSSIANBLUR: return "FEGAUSSIANBLUR"sv;
-  case LXB_TAG_FEIMAGE: return "FEIMAGE"sv;
-  case LXB_TAG_FEMERGE: return "FEMERGE"sv;
-  case LXB_TAG_FEMERGENODE: return "FEMERGENODE"sv;
-  case LXB_TAG_FEMORPHOLOGY: return "FEMORPHOLOGY"sv;
-  case LXB_TAG_FEOFFSET: return "FEOFFSET"sv;
-  case LXB_TAG_FEPOINTLIGHT: return "FEPOINTLIGHT"sv;
-  case LXB_TAG_FESPECULARLIGHTING: return "FESPECULARLIGHTING"sv;
-  case LXB_TAG_FESPOTLIGHT: return "FESPOTLIGHT"sv;
-  case LXB_TAG_FETILE: return "FETILE"sv;
-  case LXB_TAG_FETURBULENCE: return "FETURBULENCE"sv;
-  case LXB_TAG_FIELDSET: return "FIELDSET"sv;
-  case LXB_TAG_FIGCAPTION: return "FIGCAPTION"sv;
-  case LXB_TAG_FIGURE: return "FIGURE"sv;
-  case LXB_TAG_FONT: return "FONT"sv;
-  case LXB_TAG_FOOTER: return "FOOTER"sv;
-  case LXB_TAG_FOREIGNOBJECT: return "FOREIGNOBJECT"sv;
-  case LXB_TAG_FORM: return "FORM"sv;
-  case LXB_TAG_FRAME: return "FRAME"sv;
-  case LXB_TAG_FRAMESET: return "FRAMESET"sv;
-  case LXB_TAG_GLYPHREF: return "GLYPHREF"sv;
-  case LXB_TAG_H1: return "H1"sv;
-  case LXB_TAG_H2: return "H2"sv;
-  case LXB_TAG_H3: return "H3"sv;
-  case LXB_TAG_H4: return "H4"sv;
-  case LXB_TAG_H5: return "H5"sv;
-  case LXB_TAG_H6: return "H6"sv;
-  case LXB_TAG_HEAD: return "HEAD"sv;
-  case LXB_TAG_HEADER: return "HEADER"sv;
-  case LXB_TAG_HGROUP: return "HGROUP"sv;
-  case LXB_TAG_HR: return "HR"sv;
-  case LXB_TAG_HTML: return "HTML"sv;
-  case LXB_TAG_I: return "I"sv;
-  case LXB_TAG_IFRAME: return "IFRAME"sv;
-  case LXB_TAG_IMAGE: return "IMAGE"sv;
-  case LXB_TAG_IMG: return "IMG"sv;
-  case LXB_TAG_INPUT: return "INPUT"sv;
-  case LXB_TAG_INS: return "INS"sv;
-  case LXB_TAG_ISINDEX: return "ISINDEX"sv;
-  case LXB_TAG_KBD: return "KBD"sv;
-  case LXB_TAG_KEYGEN: return "KEYGEN"sv;
-  case LXB_TAG_LABEL: return "LABEL"sv;
-  case LXB_TAG_LEGEND: return "LEGEND"sv;
-  case LXB_TAG_LI: return "LI"sv;
-  case LXB_TAG_LINEARGRADIENT: return "LINEARGRADIENT"sv;
-  case LXB_TAG_LINK: return "LINK"sv;
-  case LXB_TAG_LISTING: return "LISTING"sv;
-  case LXB_TAG_MAIN: return "MAIN"sv;
-  case LXB_TAG_MALIGNMARK: return "MALIGNMARK"sv;
-  case LXB_TAG_MAP: return "MAP"sv;
-  case LXB_TAG_MARK: return "MARK"sv;
-  case LXB_TAG_MARQUEE: return "MARQUEE"sv;
-  case LXB_TAG_MATH: return "MATH"sv;
-  case LXB_TAG_MENU: return "MENU"sv;
-  case LXB_TAG_META: return "META"sv;
-  case LXB_TAG_METER: return "METER"sv;
-  case LXB_TAG_MFENCED: return "MFENCED"sv;
-  case LXB_TAG_MGLYPH: return "MGLYPH"sv;
-  case LXB_TAG_MI: return "MI"sv;
-  case LXB_TAG_MN: return "MN"sv;
-  case LXB_TAG_MO: return "MO"sv;
-  case LXB_TAG_MS: return "MS"sv;
-  case LXB_TAG_MTEXT: return "MTEXT"sv;
-  case LXB_TAG_MULTICOL: return "MULTICOL"sv;
-  case LXB_TAG_NAV: return "NAV"sv;
-  case LXB_TAG_NEXTID: return "NEXTID"sv;
-  case LXB_TAG_NOBR: return "NOBR"sv;
-  case LXB_TAG_NOEMBED: return "NOEMBED"sv;
-  case LXB_TAG_NOFRAMES: return "NOFRAMES"sv;
-  case LXB_TAG_NOSCRIPT: return "NOSCRIPT"sv;
-  case LXB_TAG_OBJECT: return "OBJECT"sv;
-  case LXB_TAG_OL: return "OL"sv;
-  case LXB_TAG_OPTGROUP: return "OPTGROUP"sv;
-  case LXB_TAG_OPTION: return "OPTION"sv;
-  case LXB_TAG_OUTPUT: return "OUTPUT"sv;
-  case LXB_TAG_P: return "P"sv;
-  case LXB_TAG_PARAM: return "PARAM"sv;
-  case LXB_TAG_PATH: return "PATH"sv;
-  case LXB_TAG_PICTURE: return "PICTURE"sv;
-  case LXB_TAG_PLAINTEXT: return "PLAINTEXT"sv;
-  case LXB_TAG_PRE: return "PRE"sv;
-  case LXB_TAG_PROGRESS: return "PROGRESS"sv;
-  case LXB_TAG_Q: return "Q"sv;
-  case LXB_TAG_RADIALGRADIENT: return "RADIALGRADIENT"sv;
-  case LXB_TAG_RB: return "RB"sv;
-  case LXB_TAG_RP: return "RP"sv;
-  case LXB_TAG_RT: return "RT"sv;
-  case LXB_TAG_RTC: return "RTC"sv;
-  case LXB_TAG_RUBY: return "RUBY"sv;
-  case LXB_TAG_S: return "S"sv;
-  case LXB_TAG_SAMP: return "SAMP"sv;
-  case LXB_TAG_SCRIPT: return "SCRIPT"sv;
-  case LXB_TAG_SECTION: return "SECTION"sv;
-  case LXB_TAG_SELECT: return "SELECT"sv;
-  case LXB_TAG_SLOT: return "SLOT"sv;
-  case LXB_TAG_SMALL: return "SMALL"sv;
-  case LXB_TAG_SOURCE: return "SOURCE"sv;
-  case LXB_TAG_SPACER: return "SPACER"sv;
-  case LXB_TAG_SPAN: return "SPAN"sv;
-  case LXB_TAG_STRIKE: return "STRIKE"sv;
-  case LXB_TAG_STRONG: return "STRONG"sv;
-  case LXB_TAG_STYLE: return "STYLE"sv;
-  case LXB_TAG_SUB: return "SUB"sv;
-  case LXB_TAG_SUMMARY: return "SUMMARY"sv;
-  case LXB_TAG_SUP: return "SUP"sv;
-  case LXB_TAG_SVG: return "SVG"sv;
-  case LXB_TAG_TABLE: return "TABLE"sv;
-  case LXB_TAG_TBODY: return "TBODY"sv;
-  case LXB_TAG_TD: return "TD"sv;
-  case LXB_TAG_TEMPLATE: return "TEMPLATE"sv;
-  case LXB_TAG_TEXTAREA: return "TEXTAREA"sv;
-  case LXB_TAG_TEXTPATH: return "TEXTPATH"sv;
-  case LXB_TAG_TFOOT: return "TFOOT"sv;
-  case LXB_TAG_TH: return "TH"sv;
-  case LXB_TAG_THEAD: return "THEAD"sv;
-  case LXB_TAG_TIME: return "TIME"sv;
-  case LXB_TAG_TITLE: return "TITLE"sv;
-  case LXB_TAG_TR: return "TR"sv;
-  case LXB_TAG_TRACK: return "TRACK"sv;
-  case LXB_TAG_TT: return "TT"sv;
-  case LXB_TAG_U: return "U"sv;
-  case LXB_TAG_UL: return "UL"sv;
-  case LXB_TAG_VAR: return "VAR"sv;
-  case LXB_TAG_VIDEO: return "VIDEO"sv;
-  case LXB_TAG_WBR: return "WBR"sv;
-  case LXB_TAG_XMP: return "XMP"sv;
-  default: return ""sv;
+  default: break;
   }
+  auto low = std::size_t{0};
+  auto high = detail::kTagNameEntries.size();
+  while (low < high) {
+    auto const mid = low + (high - low) / 2;
+    if (detail::kTagNameEntries[mid].id < tag_id) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  if (low < detail::kTagNameEntries.size() &&
+      detail::kTagNameEntries[low].id == tag_id) {
+    return detail::kTagNameEntries[low].name;
+  }
+  return ""sv;
 }
 }  // namespace lexborpp
 
