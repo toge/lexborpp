@@ -425,6 +425,39 @@ constexpr auto is_css_newline(char const c) noexcept -> bool {
   return c == '\n' || c == '\r' || c == '\f';
 }
 
+constexpr auto is_ident_start_char(char const c) noexcept -> bool {
+  auto const uc = static_cast<unsigned char>(c);
+  return (uc >= 'a' && uc <= 'z') || (uc >= 'A' && uc <= 'Z') ||
+         uc == '_' || uc >= 0x80;
+}
+
+constexpr auto is_ident_char(char const c) noexcept -> bool {
+  return is_ident_start_char(c) || (c >= '0' && c <= '9') || c == '-';
+}
+
+constexpr auto is_valid_escape_start(
+  std::string_view const input, std::size_t const pos) noexcept -> bool {
+  return pos < input.size() && input[pos] == '\\' &&
+         pos + 1 < input.size() && !is_css_newline(input[pos + 1]);
+}
+
+constexpr auto can_start_identifier(
+  std::string_view const input, std::size_t const pos) noexcept -> bool {
+  if (pos >= input.size()) {
+    return false;
+  }
+  auto const c = input[pos];
+  if (c == '-') {
+    auto const next = pos + 1;
+    if (next >= input.size()) {
+      return false;
+    }
+    return input[next] == '-' || is_ident_start_char(input[next]) ||
+           is_valid_escape_start(input, next);
+  }
+  return is_ident_start_char(c) || is_valid_escape_start(input, pos);
+}
+
 constexpr auto is_hex_digit(char const c) noexcept -> bool {
   return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }
@@ -521,6 +554,9 @@ template <std::size_t Max>
 constexpr auto parse_name_decoded(
   std::string_view const input, std::size_t& pos,
   selector_spec<Max>& spec, selector_string_ref& out) noexcept -> bool {
+  if (!can_start_identifier(input, pos)) {
+    return false;
+  }
   auto const start = spec.decoded_size;
   auto const capacity = spec.decoded.size() - start;
   auto length = std::size_t{0};
@@ -532,7 +568,7 @@ constexpr auto parse_name_decoded(
       }
       continue;
     }
-    if (is_name_terminator(input[pos])) {
+    if (!is_ident_char(input[pos])) {
       break;
     }
     if (length >= capacity) {
@@ -953,7 +989,12 @@ constexpr auto parse_compound_elements(
       LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector token is invalid"});
     }
 
+    auto const simple_before = result.simple_count;
     parse_simple_selector<Max>(input, pos, result);
+    auto const kind = result.simples[simple_before].kind;
+    if (kind == selector_simple_kind::type || kind == selector_simple_kind::universal) {
+      LEXBORPP_CONSTEVAL_FAIL(std::runtime_error{"NTTP CSS selector type selector must be first in compound"});
+    }
   }
 }
 }  // namespace detail
