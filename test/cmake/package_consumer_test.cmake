@@ -652,9 +652,14 @@ file(WRITE "${add_subdirectory_source}/CMakeLists.txt" [=[
 cmake_minimum_required(VERSION 3.25...3.31)
 project(lexborpp_add_subdirectory_consumer LANGUAGES CXX)
 
-set(BUILD_TEST OFF CACHE BOOL "" FORCE)
-set(BUILD_BENCH OFF CACHE BOOL "" FORCE)
 add_subdirectory("@LEXBORPP_SOURCE_DIR@" third_party/lexborpp)
+foreach(_lexborpp_forbidden_cache_var IN ITEMS
+    BUILD_TEST BUILD_BENCH BUILD_TESTING)
+  if(DEFINED CACHE{${_lexborpp_forbidden_cache_var}})
+    message(FATAL_ERROR
+      "add_subdirectory(lexborpp) polluted parent cache with ${_lexborpp_forbidden_cache_var}")
+  endif()
+endforeach()
 
 add_executable(consumer "@LEXBORPP_SOURCE_DIR@/test/package_consumer/main.cpp")
 target_link_libraries(consumer PRIVATE lexborpp::lexborpp)
