@@ -699,6 +699,45 @@ TEST_CASE("lexborpp attribute and text helpers return direct content") {
   REQUIRE(lexborpp::get_all_children_text(text_only_const) == text_only_all);
 }
 
+TEST_CASE("value-less attributes are present with an empty value") {
+  auto fixture = html_document_fixture{
+    R"(<input id="input" disabled><div id="flag" data-flag></div><span id class></span>)"};
+
+  auto* input = require_node(fixture, "input");
+  auto* flag = require_node(fixture, "flag");
+  auto* root = fixture.document_node();
+  auto* span = lexborpp::query_selector<"span">(root);
+  REQUIRE(span != nullptr);
+
+  auto const disabled = lexborpp::get_attr_value(input, "disabled");
+  REQUIRE(disabled.has_value());
+  REQUIRE(disabled->empty());
+  REQUIRE_FALSE(lexborpp::get_attr_value(input, "missing").has_value());
+
+  auto const flag_attr = lexborpp::get_attr_value(flag, "data-flag");
+  REQUIRE(flag_attr.has_value());
+  REQUIRE(flag_attr->empty());
+
+  auto const id_attr = lexborpp::get_attr_value(flag, "id");
+  REQUIRE(id_attr.has_value());
+  REQUIRE(*id_attr == "flag");
+  auto const empty_id = lexborpp::get_attr_value(span, "id");
+  REQUIRE(empty_id.has_value());
+  REQUIRE(empty_id->empty());
+  auto const empty_class = lexborpp::get_attr_value(span, "class");
+  REQUIRE(empty_class.has_value());
+  REQUIRE(empty_class->empty());
+  REQUIRE_FALSE(lexborpp::has_class(span, "class"));
+  REQUIRE_FALSE(lexborpp::get_attr_value(root, "id").has_value());
+
+  REQUIRE(lexborpp::query_selector(root, "input[disabled]").value() == input);
+  REQUIRE(lexborpp::query_selector(root, "input[disabled=\"\"]").value() == input);
+  REQUIRE(lexborpp::query_selector<"input[disabled]">(root) == input);
+  REQUIRE(lexborpp::query_selector<"input[disabled=\"\"]">(root) == input);
+  REQUIRE(lexborpp::query_selector(root, "[data-flag]").value() == flag);
+  REQUIRE(lexborpp::query_selector(root, "[data-flag=\"\"]").value() == flag);
+}
+
 TEST_CASE("lexborpp predicate helpers traverse in expected order") {
   auto fixture = html_document_fixture{kHtml};
 
