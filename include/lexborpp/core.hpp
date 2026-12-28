@@ -2,10 +2,8 @@
 #define LEXBORPP_CORE_HPP_
 
 #include <algorithm>
-#include <array>
-#include <cstdint>
+#include <cstddef>
 #include <expected>
-#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <memory>
@@ -13,14 +11,10 @@
 #include <ranges>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include "lexbor/html/parser.h"
-#include "lexbor/html/serialize.h"
 #include "lexbor/dom/dom.h"
-#include "lexbor/css/css.h"
-#include "lexbor/selectors/selectors.h"
 
 namespace lexborpp {
 // --- Forward Declarations & Helpers ---
@@ -275,6 +269,8 @@ public:
 private:
   lxb_dom_attr_t* start;
 };
+
+#undef LEXBORPP_ITERATOR_TYPEDEFS
 
 // --- Core API ---
 
