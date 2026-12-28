@@ -47,7 +47,7 @@ inline auto serialize_callback(const lxb_char_t* data, size_t len, void* ctx) no
 [[nodiscard]] auto inline outer_html(lxb_dom_node_t const* node) -> std::string {
   if (node == nullptr) return "";
   auto result = std::string{};
-  // 2.5KB 程度の要素でも再確保が起きにくいよう事前に確保する。
+  // 2.5KB 程度の要素でも再確保回数を抑えられるよう事前に確保する。
   result.reserve(512);
   auto const status =
     lxb_html_serialize_tree_cb(const_cast<lxb_dom_node_t*>(node), detail::serialize_callback, &result);

@@ -84,7 +84,7 @@ private:
     auto* const next_root = const_cast<lxb_dom_node_t*>(root);
     auto next_map = map_type{};
     if (next_root != nullptr) {
-      // 1k id 規模での再ハッシュを避けるための初期確保。flat_hash_map は依存増のため標準 map を使う。
+      // 1k id 規模での再ハッシュ回数を抑えるための初期確保。flat_hash_map は依存増のため std::unordered_map を使う。
       next_map.reserve(128);
       for (auto* node : node_walker{next_root}) {
         if (is_non_element_node(node)) {
