@@ -5,6 +5,7 @@
 #include "catch2/catch_all.hpp"
 
 #include <new>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -1954,6 +1955,24 @@ TEST_CASE("indexed query_selector_all converts OOM into not_enough_memory") {
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == std::errc::not_enough_memory);
   }
+}
+
+TEST_CASE("predicate helpers only declare noexcept for nothrow predicates") {
+  auto fixture = html_document_fixture{R"(<div id="a"><span id="b">x</span></div>)"};
+  auto* root = fixture.document_node();
+
+  auto nothrow_op = [](lxb_dom_node_t*) noexcept { return false; };
+  auto throwing_op = [](lxb_dom_node_t*) -> bool { throw std::runtime_error{"predicate failed"}; };
+
+  static_assert(noexcept(lexborpp::get_following_element_by_op(root, nothrow_op)));
+  static_assert(!noexcept(lexborpp::get_following_element_by_op(root, throwing_op)));
+  static_assert(noexcept(lexborpp::get_sibling_element_by_op(root, nothrow_op)));
+  static_assert(!noexcept(lexborpp::get_sibling_element_by_op(root, throwing_op)));
+
+  REQUIRE_THROWS_AS(
+    lexborpp::get_following_element_by_op(root, throwing_op), std::runtime_error);
+  REQUIRE_THROWS_AS(
+    lexborpp::get_sibling_element_by_op(root, throwing_op), std::runtime_error);
 }
 
 TEST_CASE("serialization propagates OOM instead of returning partial output") {

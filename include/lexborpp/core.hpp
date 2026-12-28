@@ -11,6 +11,7 @@
 #include <ranges>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 #include "lexbor/html/parser.h"
@@ -677,12 +678,14 @@ using document_ptr = std::unique_ptr<lxb_html_document_t, detail::document_delet
  * @return lxb_dom_node_t* 一致したノードを返します。見つからない場合は nullptr を返します。
  */
 template <typename Op>
-[[nodiscard]] auto inline get_following_element_by_op(lxb_dom_node_t const* node, Op op) noexcept -> lxb_dom_node_t* {
+[[nodiscard]] auto inline get_following_element_by_op(lxb_dom_node_t const* node, Op op)
+  noexcept(std::is_nothrow_invocable_v<Op&, lxb_dom_node_t*>) -> lxb_dom_node_t* {
   if (node == nullptr) {
     return nullptr;
   }
   auto walker = node_walker{const_cast<lxb_dom_node_t*>(node)};
-  auto const it = std::ranges::find_if(walker, [&](lxb_dom_node_t* n) noexcept { return op(n); });
+  auto const it = std::ranges::find_if(walker, [&](lxb_dom_node_t* n)
+    noexcept(std::is_nothrow_invocable_v<Op&, lxb_dom_node_t*>) { return op(n); });
   return it != std::ranges::end(walker) ? *it : nullptr;
 }
 
@@ -695,7 +698,8 @@ template <typename Op>
  * @return lxb_dom_node_t* 一致したノードを返します。見つからない場合は nullptr を返します。
  */
 template <typename Op>
-[[nodiscard]] auto inline get_sibling_element_by_op(lxb_dom_node_t const* node, Op op) noexcept -> lxb_dom_node_t* {
+[[nodiscard]] auto inline get_sibling_element_by_op(lxb_dom_node_t const* node, Op op)
+  noexcept(std::is_nothrow_invocable_v<Op&, lxb_dom_node_t*>) -> lxb_dom_node_t* {
   if (node == nullptr) {
     return nullptr;
   }
