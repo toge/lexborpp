@@ -336,7 +336,7 @@ auto inline get_attr_value(lxb_dom_node_t const* node, std::string_view attr_nam
   if (not attr.has_value()) {
     return false;
   }
-  if (attr->size() < class_name.size()) return false; // ponytail: early reject
+  if (attr->size() < class_name.size()) return false;
 
   auto constexpr delimiters = std::string_view{" \t\n\r\f"};
 

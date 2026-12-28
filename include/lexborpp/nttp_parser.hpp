@@ -121,7 +121,8 @@ constexpr auto iequals(std::string_view lhs, std::string_view rhs) noexcept -> b
   }
   return true;
 }
-// Tag id lookup for type selector optimization (case-insensitive) — ponytail: 1 integer compare beats iequals
+// 型セレクタ高速化用のタグ ID 逆引き (大文字小文字を無視)。
+// 一致時は文字列比較ではなく整数比較で済む。
 // 内部 synthetic tag (#text 等) はここに含めない。SVG <text> のような動的登録タグは
 // qualified name 比較へのフォールバックで一致させる。
 
