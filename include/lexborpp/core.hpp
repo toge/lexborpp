@@ -2,10 +2,8 @@
 #define LEXBORPP_CORE_HPP_
 
 #include <algorithm>
-#include <array>
-#include <cstdint>
+#include <cstddef>
 #include <expected>
-#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <memory>
@@ -13,14 +11,10 @@
 #include <ranges>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include "lexbor/html/parser.h"
-#include "lexbor/html/serialize.h"
 #include "lexbor/dom/dom.h"
-#include "lexbor/css/css.h"
-#include "lexbor/selectors/selectors.h"
 
 namespace lexborpp {
 // --- Forward Declarations & Helpers ---
@@ -49,7 +43,7 @@ auto inline to_name_string(lxb_dom_attr_t const* attr) noexcept {
   if (attr == nullptr) {
     return std::string_view{};
   }
-  auto attr_val_len  = size_t{};
+  auto attr_val_len  = std::size_t{};
   auto attr_val_data = lxb_dom_attr_qualified_name(const_cast<lxb_dom_attr_t*>(attr), &attr_val_len);
   if (attr_val_data == nullptr) {
     return std::string_view{};
@@ -67,7 +61,7 @@ auto inline to_string(lxb_dom_attr_t const* attr) noexcept {
   if (attr == nullptr) {
     return std::string_view{};
   }
-  auto attr_val_len  = size_t{};
+  auto attr_val_len  = std::size_t{};
   auto attr_val_data = lxb_dom_attr_value(const_cast<lxb_dom_attr_t*>(attr), &attr_val_len);
   if (attr_val_data == nullptr) {
     return std::string_view{};
@@ -276,6 +270,8 @@ private:
   lxb_dom_attr_t* start;
 };
 
+#undef LEXBORPP_ITERATOR_TYPEDEFS
+
 // --- Core API ---
 
 /**
@@ -291,7 +287,7 @@ auto inline get_attr_value(lxb_dom_node_t const* node, std::string_view attr_nam
   }
 
   auto* const element = lxb_dom_interface_element(const_cast<lxb_dom_node_t*>(node));
-  auto attr_val_len = size_t{};
+  auto attr_val_len = std::size_t{};
 
   if (attr_name == "id") {
     auto const attr_val_data = lxb_dom_element_id(element, &attr_val_len);
