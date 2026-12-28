@@ -530,6 +530,9 @@ constexpr auto parse_quoted_value_decoded(
   case selector_attribute_match::equals:
     return attr_value == expected;
   case selector_attribute_match::includes:
+    if (expected.empty() || expected.find_first_of(" \t\n\r\f") != std::string_view::npos) {
+      return false;
+    }
     for (auto start = attr_value.find_first_not_of(" \t\n\r\f"); start != std::string_view::npos; ) {
       auto const end = attr_value.find_first_of(" \t\n\r\f", start);
       auto const length = end == std::string_view::npos ? attr_value.size() - start : end - start;
@@ -677,6 +680,10 @@ constexpr auto parse_simple_selector_impl(
     skip_spaces(input, pos);
     auto name = selector_string_ref{};
     if (!parse_name_decoded(input, pos, result, name) || name.length == 0) return false;
+    // HTML の属性名は ASCII 大文字小文字を区別しないため、比較用に小文字へ正規化する。
+    for (auto i = name.offset; i < name.offset + name.length; ++i) {
+      result.decoded[i] = ascii_lower(result.decoded[i]);
+    }
     skip_spaces(input, pos);
 
     auto match = selector_attribute_match::exists;

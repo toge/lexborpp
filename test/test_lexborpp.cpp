@@ -664,6 +664,27 @@ TEST_CASE("lexborpp attribute and text helpers return direct content") {
   REQUIRE_FALSE(lexborpp::get_all_children_text(nullptr).has_value());
 }
 
+TEST_CASE("attribute selectors handle ASCII case and includes edge cases") {
+  auto fixture = html_document_fixture{
+    R"(<div id="target" data-role="main alpha" class="card"></div>)"};
+  auto* root = fixture.document_node();
+  auto* target = require_node(fixture, "target");
+
+  REQUIRE(lexborpp::query_selector(root, "[DATA-ROLE=\"main alpha\"]").value() == target);
+  REQUIRE(lexborpp::query_selector(root, "[ID=\"target\"]").value() == target);
+  REQUIRE(lexborpp::query_selector(root, "[CLASS~=\"card\"]").value() == target);
+  REQUIRE(lexborpp::query_selector<"[DATA-ROLE=\"main alpha\"]">(root) == target);
+  REQUIRE(lexborpp::query_selector<"[ID=\"target\"]">(root) == target);
+  REQUIRE(lexborpp::query_selector<"[CLASS~=\"card\"]">(root) == target);
+
+  REQUIRE(lexborpp::query_selector(root, "[data-role~=\"alpha\"]").value() == target);
+  REQUIRE(lexborpp::query_selector(root, "[data-role~=\"\"]").value() == nullptr);
+  REQUIRE(lexborpp::query_selector(root, "[data-role~=\"main alpha\"]").value() == nullptr);
+  REQUIRE(lexborpp::query_selector(root, "[data-role~=\"alpha \"]").value() == nullptr);
+  REQUIRE(lexborpp::query_selector<"[data-role~=\"\"]">(root) == nullptr);
+  REQUIRE(lexborpp::query_selector<"[data-role~=\"main alpha\"]">(root) == nullptr);
+}
+
 TEST_CASE("lexborpp predicate helpers traverse in expected order") {
   auto fixture = html_document_fixture{kHtml};
 
