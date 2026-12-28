@@ -759,6 +759,28 @@ TEST_CASE("attribute selectors handle ASCII case and includes edge cases") {
   REQUIRE(lexborpp::query_selector<"[data-role~=\"main alpha\"]">(root) == nullptr);
 }
 
+TEST_CASE("direct attribute API matches attribute names case-insensitively") {
+  auto fixture = html_document_fixture{
+    R"(<div id="target" data-role="main" class="card"><input id="input" disabled></div>)"};
+  auto* root = fixture.document_node();
+  auto* target = require_node(fixture, "target");
+  auto* input = require_node(fixture, "input");
+
+  REQUIRE(lexborpp::get_attr_value(target, "ID") == "target");
+  REQUIRE(lexborpp::get_attr_value(target, "Id") == "target");
+  REQUIRE(lexborpp::get_attr_value(target, "DATA-ROLE") == "main");
+  REQUIRE(lexborpp::get_attr_value(target, "Data-Role") == "main");
+  REQUIRE(lexborpp::get_attr_value(target, "CLASS") == "card");
+  REQUIRE_FALSE(lexborpp::get_attr_value(target, "MISSING").has_value());
+
+  auto const disabled = lexborpp::get_attr_value(input, "DISABLED");
+  REQUIRE(disabled.has_value());
+  REQUIRE(disabled->empty());
+
+  REQUIRE(collect_ids(lexborpp::node_walker{root} | lexborpp::attr<"DATA-ROLE", "main">)
+          == std::vector<std::string>{"target"});
+}
+
 TEST_CASE("lexborpp predicate helpers traverse in expected order") {
   auto fixture = html_document_fixture{kHtml};
 

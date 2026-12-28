@@ -18,6 +18,29 @@
 #include "lexbor/dom/dom.h"
 
 namespace lexborpp {
+namespace detail {
+
+constexpr auto ascii_lower_name(char const c) noexcept -> char {
+  if (c >= 'A' && c <= 'Z') {
+    return static_cast<char>(c - 'A' + 'a');
+  }
+  return c;
+}
+
+constexpr auto ascii_iequals_name(std::string_view const lhs, std::string_view const rhs) noexcept -> bool {
+  if (lhs.size() != rhs.size()) {
+    return false;
+  }
+  for (auto i = std::size_t{0}; i < lhs.size(); ++i) {
+    if (ascii_lower_name(lhs[i]) != ascii_lower_name(rhs[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace detail
+
 // --- Forward Declarations & Helpers ---
 
 /**
@@ -274,7 +297,7 @@ private:
  * @brief 要素から指定属性の値を取得します。
  *
  * @param node 対象ノードです。
- * @param attr_name 属性名です。
+ * @param attr_name 属性名です（ASCII 大文字小文字を区別しない）。
  * @return std::optional<std::string_view> 属性値を返します。存在しない場合は std::nullopt を返します。
  */
 [[nodiscard]] auto inline get_attr_value(lxb_dom_node_t const* node, std::string_view attr_name) noexcept -> std::optional<std::string_view> {
@@ -305,6 +328,28 @@ private:
       return std::string_view{reinterpret_cast<const char*>(attr_val_data), attr_val_len};
     }
     return std::string_view{};
+  }
+
+  auto has_upper = false;
+  for (auto const c : attr_name) {
+    if (c >= 'A' && c <= 'Z') {
+      has_upper = true;
+      break;
+    }
+  }
+
+  if (has_upper) {
+    for (auto* attr = element->first_attr; attr != nullptr; attr = lxb_dom_element_next_attribute(attr)) {
+      if (not detail::ascii_iequals_name(to_name_string(attr), attr_name)) {
+        continue;
+      }
+      auto const attr_val_data = lxb_dom_attr_value(attr, &attr_val_len);
+      if (attr_val_data != nullptr) {
+        return std::string_view{reinterpret_cast<const char*>(attr_val_data), attr_val_len};
+      }
+      return std::string_view{};
+    }
+    return std::nullopt;
   }
 
   auto* attr = lxb_dom_element_attr_by_name(element, reinterpret_cast<lxb_char_t const*>(attr_name.data()), attr_name.size());
