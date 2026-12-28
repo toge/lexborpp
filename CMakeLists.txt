@@ -4,9 +4,6 @@ project(lexborpp VERSION 0.0.1 LANGUAGES CXX)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-option(ENABLE_WASI_MINIMAL "Enable WASI minimal (no exceptions) mode - wasi-sdk wasm32-wasip1 assumed" OFF)
-option(LEXBORPP_NATIVE_ARCH "Build with -march=native / /Ox for maximum speed (not portable across machines)" OFF)
-
 ## 警告フラグ・最適化・テスト用オプションは top-level ビルドのときだけ適用する。
 ## add_subdirectory() で取り込む利用者のビルド設定を汚染しないようにするため。
 if(PROJECT_IS_TOP_LEVEL)
@@ -14,6 +11,9 @@ if(PROJECT_IS_TOP_LEVEL)
 
     option(BUILD_TEST "Build tests" ON)
     option(BUILD_BENCH "Build benchmarks" ON)
+    option(ENABLE_WASI_MINIMAL "Enable WASI minimal (no exceptions) mode - wasi-sdk wasm32-wasip1 assumed" OFF)
+    option(LEXBORPP_NATIVE_ARCH "Build with -march=native / /Ox for maximum speed (not portable across machines)" OFF)
+    option(LEXBORPP_INSTALL "Register lexborpp install rules" ON)
 
     # ビルドタイプ未指定なら Release を既定にする (無最適化の取りこぼし防止)。
     if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -99,36 +99,38 @@ target_include_directories(lexborpp
 target_link_libraries(lexborpp INTERFACE lexborpp_lexbor)
 target_compile_features(lexborpp INTERFACE cxx_std_23)
 
-set(LEXBORPP_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/lexborpp")
+if(LEXBORPP_INSTALL)
+    set(LEXBORPP_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/lexborpp")
 
-install(TARGETS lexborpp lexborpp_lexbor EXPORT lexborppTargets)
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/lexborpp.hpp"
-        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/lexborpp"
-        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    install(TARGETS lexborpp lexborpp_lexbor EXPORT lexborppTargets)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/lexborpp.hpp"
+            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/lexborpp"
+            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
-install(EXPORT lexborppTargets
-        FILE lexborppTargets.cmake
-        NAMESPACE lexborpp::
-        DESTINATION ${LEXBORPP_INSTALL_CMAKEDIR})
+    install(EXPORT lexborppTargets
+            FILE lexborppTargets.cmake
+            NAMESPACE lexborpp::
+            DESTINATION ${LEXBORPP_INSTALL_CMAKEDIR})
 
-configure_package_config_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/lexborppConfig.cmake.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/lexborppConfig.cmake"
-    INSTALL_DESTINATION ${LEXBORPP_INSTALL_CMAKEDIR}
-)
+    configure_package_config_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/lexborppConfig.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/lexborppConfig.cmake"
+        INSTALL_DESTINATION ${LEXBORPP_INSTALL_CMAKEDIR}
+    )
 
-write_basic_package_version_file(
-    "${CMAKE_CURRENT_BINARY_DIR}/lexborppConfigVersion.cmake"
-    VERSION ${PROJECT_VERSION}
-    COMPATIBILITY SameMajorVersion
-)
+    write_basic_package_version_file(
+        "${CMAKE_CURRENT_BINARY_DIR}/lexborppConfigVersion.cmake"
+        VERSION ${PROJECT_VERSION}
+        COMPATIBILITY SameMajorVersion
+    )
 
-install(FILES
-            "${CMAKE_CURRENT_BINARY_DIR}/lexborppConfig.cmake"
-            "${CMAKE_CURRENT_BINARY_DIR}/lexborppConfigVersion.cmake"
-            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/lexborppResolveLexbor.cmake"
-        DESTINATION ${LEXBORPP_INSTALL_CMAKEDIR})
+    install(FILES
+                "${CMAKE_CURRENT_BINARY_DIR}/lexborppConfig.cmake"
+                "${CMAKE_CURRENT_BINARY_DIR}/lexborppConfigVersion.cmake"
+                "${CMAKE_CURRENT_SOURCE_DIR}/cmake/lexborppResolveLexbor.cmake"
+            DESTINATION ${LEXBORPP_INSTALL_CMAKEDIR})
+endif()
 
 # テストとベンチは top-level のときだけビルドする。
 # add_subdirectory 利用者環境に Catch2 が無くても configure が壊れないようにするため。
