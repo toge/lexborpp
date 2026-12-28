@@ -4,6 +4,9 @@ project(lexborpp VERSION 0.0.1 LANGUAGES CXX)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
+# subproject でも設定を発見できるよう、既定値だけ top-level 判定に連動させる。
+option(LEXBORPP_INSTALL "Register lexborpp install rules" ${PROJECT_IS_TOP_LEVEL})
+
 ## 警告フラグ・最適化・テスト用オプションは top-level ビルドのときだけ適用する。
 ## add_subdirectory() で取り込む利用者のビルド設定を汚染しないようにするため。
 if(PROJECT_IS_TOP_LEVEL)
@@ -13,7 +16,6 @@ if(PROJECT_IS_TOP_LEVEL)
     option(BUILD_BENCH "Build benchmarks" ON)
     option(ENABLE_WASI_MINIMAL "Enable WASI minimal (no exceptions) mode - wasi-sdk wasm32-wasip1 assumed" OFF)
     option(LEXBORPP_NATIVE_ARCH "Build with -march=native / /Ox for maximum speed (not portable across machines)" OFF)
-    option(LEXBORPP_INSTALL "Register lexborpp install rules" ON)
 
     # ビルドタイプ未指定なら Release を既定にする (無最適化の取りこぼし防止)。
     if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)

@@ -79,6 +79,8 @@ target_link_libraries(your_target
 
 `lexborpp` はヘッダオンリーですが、内部では Lexbor にリンクします。`find_package(lexbor CONFIG REQUIRED)` できる環境、または Lexbor のヘッダ / ライブラリを CMake が見つけられる環境が必要です。
 
+`add_subdirectory` で取り込んだ場合、`LEXBORPP_INSTALL` は既定で `OFF` になり、`lexborpp` の install ルールは登録されません。ヘッダや CMake config もインストールしたい場合は、configure 時に `-DLEXBORPP_INSTALL=ON` を渡すか、`add_subdirectory()` の前に `set(LEXBORPP_INSTALL ON CACHE BOOL "" FORCE)` を設定してください。トップレベルでビルドする場合は既定で `ON` です。
+
 ### 2. vcpkg manifest mode で configure / build する
 
 ```bash
