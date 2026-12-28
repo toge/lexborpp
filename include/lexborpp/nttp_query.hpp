@@ -15,11 +15,7 @@ namespace lexborpp {
  */
 template <detail::fixed_string Selector>
 [[nodiscard]] auto inline query_selector(lxb_dom_node_t const* node) noexcept -> lxb_dom_node_t* {
-  if constexpr (Selector.view().empty()) {
-    return nullptr;
-  } else {
-    return detail::query_selector_impl<Selector>(node);
-  }
+  return detail::query_selector_impl<Selector>(node);
 }
 
 /**
@@ -27,11 +23,7 @@ template <detail::fixed_string Selector>
  */
 template <detail::fixed_string Selector>
 [[nodiscard]] auto inline query_selector_all(lxb_dom_node_t const* node) -> std::vector<lxb_dom_node_t*> {
-  if constexpr (Selector.view().empty()) {
-    return {};
-  } else {
-    return detail::query_selector_all_impl<Selector>(node);
-  }
+  return detail::query_selector_all_impl<Selector>(node);
 }
 
 /**
@@ -44,11 +36,7 @@ template <detail::fixed_string Selector>
 [[nodiscard]] auto inline query_selector(
   lxb_dom_node_t const* node,
   document_id_index const& index) noexcept -> lxb_dom_node_t* {
-  if constexpr (Selector.view().empty()) {
-    return nullptr;
-  } else {
-    return detail::query_selector_impl<Selector>(node, index);
-  }
+  return detail::query_selector_impl<Selector>(node, index);
 }
 
 /**
@@ -61,11 +49,7 @@ template <detail::fixed_string Selector>
 [[nodiscard]] auto inline query_selector_all(
   lxb_dom_node_t const* node,
   document_id_index const& index) -> std::vector<lxb_dom_node_t*> {
-  if constexpr (Selector.view().empty()) {
-    return {};
-  } else {
-    return detail::query_selector_all_impl<Selector>(node, index);
-  }
+  return detail::query_selector_all_impl<Selector>(node, index);
 }
 }  // namespace lexborpp
 

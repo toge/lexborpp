@@ -523,6 +523,12 @@ TEST_CASE("lexborpp compile-time CSS selectors handle attributes and grouping") 
   REQUIRE(lexborpp::get_attr_value(matches[2], "id") == "attrs");
 }
 
+TEST_CASE("empty NTTP selector is rejected by the compile-time parser") {
+  static_assert(!lexborpp::detail::parse_selector_spec_impl<1>("").ok);
+  static_assert(!lexborpp::detail::parse_selector_spec_impl<1>(" \t\n").ok);
+  REQUIRE(true);
+}
+
 TEST_CASE("node_prev_sibling_walker traverses backwards") {
   auto const html = "<ul><li id='a'>A</li><li id='b'>B</li><li id='c'>C</li></ul>";
   auto doc_expected = lexborpp::parse_html(html);
@@ -1519,11 +1525,6 @@ TEST_CASE("document_id_index with NTTP query_selector") {
 
   SECTION("non-matching id returns nullptr") {
     auto* node = lexborpp::query_selector<"#non-existent-id">(root, index);
-    REQUIRE(node == nullptr);
-  }
-
-  SECTION("empty selector returns nullptr") {
-    auto* node = lexborpp::query_selector<"">(root, index);
     REQUIRE(node == nullptr);
   }
 
