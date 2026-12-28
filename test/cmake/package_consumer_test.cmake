@@ -660,6 +660,14 @@ foreach(_lexborpp_forbidden_cache_var IN ITEMS
       "add_subdirectory(lexborpp) polluted parent cache with ${_lexborpp_forbidden_cache_var}")
   endif()
 endforeach()
+if(NOT DEFINED CACHE{LEXBORPP_INSTALL})
+  message(FATAL_ERROR
+    "add_subdirectory(lexborpp) must expose LEXBORPP_INSTALL option")
+endif()
+if(LEXBORPP_INSTALL)
+  message(FATAL_ERROR
+    "add_subdirectory(lexborpp) must default LEXBORPP_INSTALL to OFF")
+endif()
 
 add_executable(consumer "@LEXBORPP_SOURCE_DIR@/test/package_consumer/main.cpp")
 target_link_libraries(consumer PRIVATE lexborpp::lexborpp)
