@@ -668,6 +668,11 @@ TEST_CASE("lexborpp attribute and text helpers return direct content") {
 
   REQUIRE_FALSE(lexborpp::get_all_children_text(nested_only).has_value());
   REQUIRE_FALSE(lexborpp::get_all_children_text(nullptr).has_value());
+
+  lxb_dom_node_t const* const mixed_const = mixed;
+  lxb_dom_node_t const* const text_only_const = text_only;
+  REQUIRE(lexborpp::get_first_child_text(mixed_const) == first_text);
+  REQUIRE(lexborpp::get_all_children_text(text_only_const) == text_only_all);
 }
 
 TEST_CASE("lexborpp predicate helpers traverse in expected order") {
@@ -694,6 +699,10 @@ TEST_CASE("lexborpp predicate helpers traverse in expected order") {
   REQUIRE(lexborpp::get_sibling_element_by_op(nullptr, [&](lxb_dom_node_t*) noexcept {
             return true;
           }) == nullptr);
+  lxb_dom_node_t const* const branch_a_const = branch_a;
+  REQUIRE(lexborpp::get_sibling_element_by_op(branch_a_const, [&](lxb_dom_node_t* node) noexcept {
+            return matcher(node, "branch-b");
+          }) == branch_b);
 }
 
 TEST_CASE("lexborpp string helpers expose node and attribute text") {
