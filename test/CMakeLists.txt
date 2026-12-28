@@ -9,7 +9,6 @@ if(LEXBOR_INCLUDE_DIR)
     target_include_directories(smoke_wasi_minimal PRIVATE "${LEXBOR_INCLUDE_DIR}")
 endif()
 target_compile_features(smoke_wasi_minimal PRIVATE ${LEXBORPP_CXX_STD})
-target_compile_definitions(smoke_wasi_minimal PRIVATE LEXBORPP_WASI_MINIMAL=1)
 # WASI_MINIMAL の契約 (例外なしでビルド可能) を hosted でも検証する
 target_compile_options(smoke_wasi_minimal PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-fno-exceptions>)
 add_test(NAME smoke_wasi_minimal COMMAND smoke_wasi_minimal)

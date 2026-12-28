@@ -1,6 +1,6 @@
 /**
  * @file test/smoke_wasi_minimal.cpp
- * @brief LEXBORPP_WASI_MINIMAL モードの検証。
+ * @brief WASI_MINIMAL モード (-fno-exceptions) の検証。
  *
  * -fno-exceptions 付きでビルドされる。LEXBORPP_CONSTEVAL_FAIL を使う NTTP パーサを
  * 含む全モジュール (parse/query/DOM 編集/walker/range アダプタ) が

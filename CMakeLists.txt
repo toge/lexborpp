@@ -34,12 +34,11 @@ if(PROJECT_IS_TOP_LEVEL)
             add_compile_options("$<$<CONFIG:Release>:/Ox>")
         endif()
     endif()
-endif()
 
-## other flag
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif()
 
 # C++26 を優先し、コンパイラが未対応なら C++23 にフォールバック。
 # LEXBORPP_CXX_STD はこのリポジトリ内のターゲット (テスト/ベンチ) に使い、
@@ -99,12 +98,6 @@ target_include_directories(lexborpp
 )
 target_link_libraries(lexborpp INTERFACE lexborpp_lexbor)
 target_compile_features(lexborpp INTERFACE cxx_std_23)
-
-if(ENABLE_WASI_MINIMAL)
-  # add_compile_definitions ではなく INTERFACE 定義として利用者へ伝搬する
-  # (add_subdirectory / インストール済みパッケージ利用時も定義が有効になる)。
-  target_compile_definitions(lexborpp INTERFACE LEXBORPP_WASI_MINIMAL=1)
-endif()
 
 set(LEXBORPP_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/lexborpp")
 

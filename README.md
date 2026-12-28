@@ -40,8 +40,8 @@ Lexbor 自体は C 製の高速な HTML パーサです。公式ドキュメン�
 ## WASI Minimal モード
 
 wasip1 (`wasm32-wasip1` / wasi-sdk) 向けに、例外なしでビルドできるモードです。
-`-DENABLE_WASI_MINIMAL=ON` で configure すると `LEXBORPP_WASI_MINIMAL=1` が
-`lexborpp::lexborpp` ターゲットの INTERFACE 定義として利用者にも伝搬します。
+`-DENABLE_WASI_MINIMAL=ON` で configure すると hosted 向けのテスト・ベンチマークを
+スキップし、`-fno-exceptions` でビルドする `smoke_wasi_minimal` ターゲットのみを作成します。
 `-fno-exceptions` でビルドした場合、NTTP パーサの不正入力は
 `LEXBORPP_CONSTEVAL_FAIL` 経由で `std::abort()` に置き換わり、ライブラリ全体
 (NTTP 版セレクタ含む) が例外なしでビルドできます。コンパイル時評価での不正
