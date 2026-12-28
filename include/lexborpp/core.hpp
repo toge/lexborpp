@@ -294,19 +294,25 @@ auto inline get_attr_value(lxb_dom_node_t const* node, std::string_view attr_nam
   auto attr_val_len = size_t{};
 
   if (attr_name == "id") {
+    if (element->attr_id == nullptr) {
+      return std::nullopt;
+    }
     auto const attr_val_data = lxb_dom_element_id(element, &attr_val_len);
     if (attr_val_data != nullptr) {
       return std::string_view{reinterpret_cast<const char*>(attr_val_data), attr_val_len};
     }
-    return std::nullopt;
+    return std::string_view{};
   }
 
   if (attr_name == "class") {
+    if (element->attr_class == nullptr) {
+      return std::nullopt;
+    }
     auto const attr_val_data = lxb_dom_element_class(element, &attr_val_len);
     if (attr_val_data != nullptr) {
       return std::string_view{reinterpret_cast<const char*>(attr_val_data), attr_val_len};
     }
-    return std::nullopt;
+    return std::string_view{};
   }
 
   auto* attr = lxb_dom_element_attr_by_name(element, reinterpret_cast<lxb_char_t const*>(attr_name.data()), attr_name.size());
@@ -315,6 +321,7 @@ auto inline get_attr_value(lxb_dom_node_t const* node, std::string_view attr_nam
     if (attr_val_data != nullptr) {
       return std::string_view{reinterpret_cast<const char*>(attr_val_data), attr_val_len};
     }
+    return std::string_view{};
   }
   return std::nullopt;
 }
