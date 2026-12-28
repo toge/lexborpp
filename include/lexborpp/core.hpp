@@ -73,15 +73,10 @@ namespace lexborpp {
  * @brief ノードが要素ノード以外かを判定します。
  *
  * @param node 判定対象ノードです。
- * @return bool nullptr、テキスト、document、comment、doctype のいずれかであれば true を返します。
+ * @return bool nullptr または要素ノード以外であれば true を返します。
  */
 [[nodiscard]] auto constexpr inline is_non_element_node(lxb_dom_node_t const* node) noexcept -> bool {
-  if (node == nullptr) {
-    return true;
-  }
-  auto const tag_id = lxb_dom_node_tag_id(const_cast<lxb_dom_node_t*>(node));
-  return tag_id == LXB_TAG__UNDEF || tag_id == LXB_TAG__TEXT || tag_id == LXB_TAG__DOCUMENT ||
-         tag_id == LXB_TAG__EM_COMMENT || tag_id == LXB_TAG__EM_DOCTYPE;
+  return node == nullptr || node->type != LXB_DOM_NODE_TYPE_ELEMENT;
 }
 
 /**

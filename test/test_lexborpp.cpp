@@ -585,6 +585,29 @@ TEST_CASE("lexborpp lookup helpers find expected nodes") {
   REQUIRE(comment_node != nullptr);
   REQUIRE(lexborpp::is_non_element_node(comment_node));
 
+  auto const cdata_text = std::string_view{"cdata"};
+  auto* cdata_node = lxb_dom_interface_node(lxb_dom_document_create_cdata_section(
+    lxb_dom_interface_document(document),
+    reinterpret_cast<lxb_char_t const*>(cdata_text.data()), cdata_text.size()));
+  auto const pi_target = std::string_view{"target"};
+  auto const pi_data = std::string_view{"data"};
+  auto* pi_node = lxb_dom_interface_node(lxb_dom_document_create_processing_instruction(
+    lxb_dom_interface_document(document),
+    reinterpret_cast<lxb_char_t const*>(pi_target.data()), pi_target.size(),
+    reinterpret_cast<lxb_char_t const*>(pi_data.data()), pi_data.size()));
+  auto* fragment_node = lxb_dom_interface_node(
+    lxb_dom_document_create_document_fragment(lxb_dom_interface_document(document)));
+  REQUIRE(cdata_node != nullptr);
+  REQUIRE(pi_node != nullptr);
+  REQUIRE(fragment_node != nullptr);
+  for (auto* node : {cdata_node, pi_node, fragment_node}) {
+    REQUIRE(lexborpp::is_non_element_node(node));
+    REQUIRE(lexborpp::as_element(node) == nullptr);
+    REQUIRE_FALSE(lexborpp::get_attr_value(node, "id").has_value());
+    REQUIRE_FALSE(lexborpp::has_class(node, "x"));
+    REQUIRE(std::ranges::distance(lexborpp::attr_walker{node}) == 0);
+  }
+
   REQUIRE(lexborpp::get_element_by_id(document, "leaf-b") == leaf_b);
   REQUIRE(lexborpp::get_element_by_id(document, "missing") == nullptr);
   REQUIRE(lexborpp::get_element_by_id(nullptr, "leaf-b") == nullptr);
