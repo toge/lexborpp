@@ -81,7 +81,7 @@ namespace lexborpp {
  * @param node 判定対象ノードです。
  * @return bool nullptr、テキスト、document、comment、doctype のいずれかであれば true を返します。
  */
-auto constexpr inline is_non_element_node(lxb_dom_node_t const* node) noexcept -> bool {
+[[nodiscard]] auto constexpr inline is_non_element_node(lxb_dom_node_t const* node) noexcept -> bool {
   if (node == nullptr) {
     return true;
   }
