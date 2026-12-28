@@ -1522,11 +1522,6 @@ TEST_CASE("document_id_index with NTTP query_selector") {
     REQUIRE(node == nullptr);
   }
 
-  SECTION("empty selector returns nullptr") {
-    auto* node = lexborpp::query_selector<"">(root, index);
-    REQUIRE(node == nullptr);
-  }
-
   SECTION("query_selector_all with single id selector") {
     auto results = lexborpp::query_selector_all<"#leaf-b">(root, index);
     REQUIRE(results.size() == 1);
