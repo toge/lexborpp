@@ -31,7 +31,7 @@ namespace lexborpp {
  * @param node 対象ノードです。
  * @return std::string_view テキストノードであればその内容、そうでなければ空文字列ビューを返します。
  */
-auto inline to_string(lxb_dom_node_t const* node) noexcept {
+[[nodiscard]] auto inline to_string(lxb_dom_node_t const* node) noexcept {
   if (node == nullptr || node->type != LXB_DOM_NODE_TYPE_TEXT) {
     return std::string_view{};
   }
@@ -45,7 +45,7 @@ auto inline to_string(lxb_dom_node_t const* node) noexcept {
  * @param attr 対象属性です。
  * @return std::string_view 属性名を返します。取得できない場合は空文字列ビューを返します。
  */
-auto inline to_name_string(lxb_dom_attr_t const* attr) noexcept {
+[[nodiscard]] auto inline to_name_string(lxb_dom_attr_t const* attr) noexcept {
   if (attr == nullptr) {
     return std::string_view{};
   }
@@ -63,7 +63,7 @@ auto inline to_name_string(lxb_dom_attr_t const* attr) noexcept {
  * @param attr 対象属性です。
  * @return std::string_view 属性値を返します。取得できない場合は空文字列ビューを返します。
  */
-auto inline to_string(lxb_dom_attr_t const* attr) noexcept {
+[[nodiscard]] auto inline to_string(lxb_dom_attr_t const* attr) noexcept {
   if (attr == nullptr) {
     return std::string_view{};
   }
@@ -285,7 +285,7 @@ private:
  * @param attr_name 属性名です。
  * @return std::optional<std::string_view> 属性値を返します。存在しない場合は std::nullopt を返します。
  */
-auto inline get_attr_value(lxb_dom_node_t const* node, std::string_view attr_name) noexcept -> std::optional<std::string_view> {
+[[nodiscard]] auto inline get_attr_value(lxb_dom_node_t const* node, std::string_view attr_name) noexcept -> std::optional<std::string_view> {
   if (node == nullptr or is_non_element_node(node)) {
     return std::nullopt;
   }
@@ -381,7 +381,7 @@ auto inline get_attr_value(lxb_dom_node_t const* node, std::string_view attr_nam
  * @param class_name 検索するクラス属性文字列（完全一致）です。
  * @return lxb_dom_node_t* 最初に見つかった要素を返します。見つからない場合は nullptr を返します。
  */
-auto inline get_first_element_by_class(lxb_dom_node_t const* node, std::string_view class_name) noexcept -> lxb_dom_node_t* {
+[[nodiscard]] auto inline get_first_element_by_class(lxb_dom_node_t const* node, std::string_view class_name) noexcept -> lxb_dom_node_t* {
   if (node == nullptr or class_name.empty()) {
     return nullptr;
   }
@@ -605,7 +605,7 @@ using document_ptr = std::unique_ptr<lxb_html_document_t, detail::document_delet
  * @param id_name 検索する id 属性値です。
  * @return lxb_dom_node_t* 最初に見つかった要素を返します。見つからない場合は nullptr を返します。
  */
-auto inline get_element_by_id(lxb_dom_node_t const* node, std::string_view id_name) noexcept -> lxb_dom_node_t* {
+[[nodiscard]] auto inline get_element_by_id(lxb_dom_node_t const* node, std::string_view id_name) noexcept -> lxb_dom_node_t* {
   if (node == nullptr) {
     return nullptr;
   }
@@ -623,14 +623,15 @@ auto inline get_element_by_id(lxb_dom_node_t const* node, std::string_view id_na
  * @param node 対象ノードです。
  * @return std::optional<std::string_view> 最初のテキストを返します。存在しない場合は std::nullopt を返します。
  */
-auto inline get_first_child_text(lxb_dom_node_t* node) noexcept -> std::optional<std::string_view> {
+[[nodiscard]] auto inline get_first_child_text(lxb_dom_node_t const* node) noexcept -> std::optional<std::string_view> {
   if (node == nullptr) {
     return std::nullopt;
   }
 
-  for (node = lxb_dom_node_first_child(node); node != nullptr; node = lxb_dom_node_next(node)) {
-    if (node->type == LXB_DOM_NODE_TYPE_TEXT) {
-      auto const data = lxb_dom_interface_character_data(node);
+  for (auto* current = lxb_dom_node_first_child(const_cast<lxb_dom_node_t*>(node));
+       current != nullptr; current = lxb_dom_node_next(current)) {
+    if (current->type == LXB_DOM_NODE_TYPE_TEXT) {
+      auto const data = lxb_dom_interface_character_data(current);
       return std::string_view{reinterpret_cast<const char*>(data->data.data), data->data.length};
     }
   }
@@ -644,16 +645,17 @@ auto inline get_first_child_text(lxb_dom_node_t* node) noexcept -> std::optional
  * @param sep 各テキストの間に挿入する区切り文字（デフォルトは空文字列）です。
  * @return std::optional<std::string> 連結文字列を返します。テキスト子が無い場合は std::nullopt を返します。
  */
-auto inline get_all_children_text(lxb_dom_node_t* node, std::string_view const sep = "") -> std::optional<std::string> {
+[[nodiscard]] auto inline get_all_children_text(lxb_dom_node_t const* node, std::string_view const sep = "") -> std::optional<std::string> {
   if (node == nullptr) {
     return std::nullopt;
   }
 
   auto result    = std::string{};
   auto find_text = false;
-  for (node = lxb_dom_node_first_child(node); node != nullptr; node = lxb_dom_node_next(node)) {
-    if (node->type == LXB_DOM_NODE_TYPE_TEXT) {
-      auto const data = lxb_dom_interface_character_data(node);
+  for (auto* current = lxb_dom_node_first_child(const_cast<lxb_dom_node_t*>(node));
+       current != nullptr; current = lxb_dom_node_next(current)) {
+    if (current->type == LXB_DOM_NODE_TYPE_TEXT) {
+      auto const data = lxb_dom_interface_character_data(current);
       if (find_text) {
         result.append(sep);
       }
@@ -679,7 +681,7 @@ auto inline get_all_children_text(lxb_dom_node_t* node, std::string_view const s
  * @return lxb_dom_node_t* 一致したノードを返します。見つからない場合は nullptr を返します。
  */
 template <typename Op>
-auto inline get_following_element_by_op(lxb_dom_node_t const* node, Op op) noexcept -> lxb_dom_node_t* {
+[[nodiscard]] auto inline get_following_element_by_op(lxb_dom_node_t const* node, Op op) noexcept -> lxb_dom_node_t* {
   if (node == nullptr) {
     return nullptr;
   }
@@ -697,13 +699,14 @@ auto inline get_following_element_by_op(lxb_dom_node_t const* node, Op op) noexc
  * @return lxb_dom_node_t* 一致したノードを返します。見つからない場合は nullptr を返します。
  */
 template <typename Op>
-auto inline get_sibling_element_by_op(lxb_dom_node_t* node, Op op) noexcept -> lxb_dom_node_t* {
+[[nodiscard]] auto inline get_sibling_element_by_op(lxb_dom_node_t const* node, Op op) noexcept -> lxb_dom_node_t* {
   if (node == nullptr) {
     return nullptr;
   }
-  for (; node != nullptr; node = lxb_dom_node_next(node)) {
-    if (op(node)) {
-      return node;
+  for (auto* current = const_cast<lxb_dom_node_t*>(node);
+       current != nullptr; current = lxb_dom_node_next(current)) {
+    if (op(current)) {
+      return current;
     }
   }
   return nullptr;
